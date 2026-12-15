@@ -5643,7 +5643,13 @@
         const showErr = msg => { errEl.textContent = msg; errEl.classList.remove('hidden'); };
         if (API_URL) {
           const btn = e.target.querySelector('button[type="submit"]');
-          if (btn) btn.disabled = true;
+          const btnHtml = btn ? btn.innerHTML : '';
+          if (btn) {
+            btn.disabled = true;
+            btn.classList.add('opacity-80', 'cursor-wait');
+            btn.innerHTML = `<span class="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin"></span><span>${escapeHtml(bi('جارٍ الدخول…', 'מתחבר…'))}</span>`;
+          }
+          errEl.classList.add('hidden');
           apiLogin(uname, upass).then(r => {
             if (!r.ok) {
               showErr(r.error === 'locked' ? bi('محاولات كثيرة غير ناجحة — حاول بعد 15 دقيقة.', 'יותר מדי ניסיונות כושלים — נסו שוב בעוד 15 דקות.')
@@ -5653,7 +5659,7 @@
             renderAll();
             showToast(`أهلاً بك أ. ${r.user.name} — تم تسجيل الدخول بنجاح ✓`);
           }).catch(() => showErr(bi('تعذّر الاتصال بملف البيانات. تحقق من الإنترنت وحاول مجددًا.', 'אין חיבור לקובץ הנתונים. בדקו את האינטרנט ונסו שוב.')))
-            .finally(() => { if (btn) btn.disabled = false; });
+            .finally(() => { if (btn && btn.isConnected) { btn.disabled = false; btn.classList.remove('opacity-80', 'cursor-wait'); btn.innerHTML = btnHtml; } });
           return;
         }
         const found = state.users.find(u => (u.username || '').toLowerCase() === uname) && upass === DEMO_PASSWORD

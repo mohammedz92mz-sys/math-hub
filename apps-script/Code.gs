@@ -288,28 +288,36 @@ function login_(req) {
   const fails = Number(cache.get(failKey) || 0);
   if (fails >= 8) return { ok: false, error: 'locked' };
 
-  return withLock_(() => {
-    const t = readTable_('users');
-    const u = t.rows.find(x => String(x.username || '').toLowerCase() === uname && isActive_(x));
-    let ok = false;
-    if (u) {
-      if (u.passwordHash && u.salt) ok = hash_(String(u.salt), pass) === String(u.passwordHash);
-      if (!ok && u.tempPassword !== undefined && String(u.tempPassword).trim() === pass) {
-        ok = true;
-        setPasswordOn_(u, pass);
-      }
+  // التحقق من النسخة المخزنة (سريع)؛ لا نكتب في الجدول إلا عند أول دخول بكلمة مؤقتة
+  const found = (getAllData_().users || []).find(x => String(x.username || '').toLowerCase() === uname && isActive_(x));
+  let ok = false;
+  let firstLogin = false;
+  if (found) {
+    if (found.passwordHash && found.salt) ok = hash_(String(found.salt), pass) === String(found.passwordHash);
+    if (!ok && found.tempPassword !== undefined && String(found.tempPassword).trim() === pass) {
+      ok = true;
+      firstLogin = true;
     }
-    if (!ok) {
-      cache.put(failKey, String(fails + 1), 900);
-      return { ok: false, error: 'bad_login' };
-    }
-    cache.remove(failKey);
-    u.lastLogin = Utilities.formatDate(new Date(), tz_(), 'dd/MM/yyyy HH:mm');
-    writeTable_(t, t.rows);
-    const token = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
-    cache.put('tok_' + token, u.id, TOKEN_SECONDS);
-    return { ok: true, token: token, user: publicUser_(u, u), state: getState_(u) };
-  });
+  }
+  if (!ok) {
+    cache.put(failKey, String(fails + 1), 900);
+    return { ok: false, error: 'bad_login' };
+  }
+  cache.remove(failKey);
+  let u = found;
+  if (firstLogin) {
+    u = withLock_(() => {
+      const t = readTable_('users');
+      const row = t.rows.find(x => x.id === found.id);
+      setPasswordOn_(row, pass);
+      writeTable_(t, t.rows);
+      return row;
+    });
+  }
+  PropertiesService.getScriptProperties().setProperty('lastLogin_' + u.id, Utilities.formatDate(new Date(), tz_(), 'dd/MM/yyyy HH:mm'));
+  const token = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
+  cache.put('tok_' + token, u.id, TOKEN_SECONDS);
+  return { ok: true, token: token, user: publicUser_(u, u), state: getState_(u) };
 }
 
 function changePassword_(me, req) {
@@ -526,7 +534,7 @@ function admin_(me, req) {
       sheetUrl: SpreadsheetApp.getActive().getUrl(),
       users: rows.map(u => ({
         id: u.id, name: u.name, username: u.username, role: u.role, active: isActive_(u),
-        lastLogin: u.lastLogin || '', hasPassword: !!u.passwordHash,
+        lastLogin: PropertiesService.getScriptProperties().getProperty('lastLogin_' + u.id) || u.lastLogin || '', hasPassword: !!u.passwordHash,
         tempPassword: u.tempPassword !== undefined ? String(u.tempPassword) : ''
       }))
     };
