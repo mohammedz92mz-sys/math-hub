@@ -1269,6 +1269,26 @@
         }, r => bi(`تمت إضافة ${escapeHtml(r.user.name)}. كلمة المرور المؤقتة: <span class="ltr-num">${r.tempPassword}</span>`,
                    `${escapeHtml(r.user.name)} נוסף/ה. סיסמה זמנית: <span class="ltr-num">${r.tempPassword}</span>`));
       }
+      if (e.target && e.target.id === 'itemEditForm') {
+        e.preventDefault();
+        const kind = e.target.dataset.kind;
+        const list = kind === 'exam' ? 'examItems' : 'bankItems';
+        const item = (state[list] || []).find(x => x.id === e.target.dataset.id);
+        if (!canManageItem(item)) return;
+        item.title = document.getElementById('ieTitle').value.trim() || item.title;
+        item.type = document.getElementById('ieType').value;
+        const f = document.getElementById('ieFile').files[0];
+        if (f) {
+          item.fileName = f.name;
+          if (state.fileLinks) delete state.fileLinks[item.id];
+          trackUpload(item.id, f);
+        }
+        saveState();
+        renderAll();
+        closeModal();
+        showToast(bi('تم حفظ التعديل ✓', 'השינוי נשמר ✓'));
+        return;
+      }
       if (e.target && e.target.id === 'milestonesForm') {
         e.preventDefault();
         if (!isCoordinator()) return;
@@ -1304,6 +1324,23 @@
     document.addEventListener('click', e => {
       if (e.target.closest('#dashAllNewsBtn') || e.target.closest('.dash-news-item')) { switchTab('announcements'); return; }
       if (e.target.closest('#editMilestonesBtn')) { openMilestonesModal(); return; }
+      const editBtn = e.target.closest('.item-edit-btn');
+      if (editBtn) { openItemEditModal(editBtn.dataset.kind, editBtn.dataset.id); return; }
+      const delBtn = e.target.closest('.item-del-btn');
+      if (delBtn) { openItemDeleteModal(delBtn.dataset.kind, delBtn.dataset.id); return; }
+      const delConfirm = e.target.closest('#itemDelConfirmBtn');
+      if (delConfirm) {
+        const list = delConfirm.dataset.kind === 'exam' ? 'examItems' : 'bankItems';
+        const item = (state[list] || []).find(x => x.id === delConfirm.dataset.id);
+        if (!canManageItem(item)) return;
+        state[list] = state[list].filter(x => x.id !== item.id);
+        if (state.fileLinks) delete state.fileLinks[item.id];
+        saveState();
+        renderAll();
+        closeModal();
+        showToast(bi(`تم حذف «${item.title}»`, `«${item.title}» נמחק`));
+        return;
+      }
       if (e.target.closest('#msAddRow')) {
         document.getElementById('msRows').insertAdjacentHTML('beforeend', window._msRowHtml());
         if (window.lucide) lucide.createIcons();
@@ -1883,6 +1920,28 @@
     function getActiveUser() {
       if (!state.activeUserId) return null;
       return state.users.find(u => u.id === state.activeUserId) || null;
+    }
+
+    function todayDMY() {
+      const d = new Date();
+      return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+    }
+    function nowHM() {
+      const d = new Date();
+      return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    }
+    // صاحب المادة أو المركز فقط يعدّل ويحذف
+    function canManageItem(item) {
+      const me = getActiveUser();
+      return !!(me && item && (me.role === 'coordinator' || item.uploaderId === me.id));
+    }
+    function itemManageButtons(kind, item) {
+      if (!canManageItem(item)) return '';
+      return `
+        <span class="flex items-center gap-1">
+          <button type="button" class="item-edit-btn p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-brand-700" data-kind="${kind}" data-id="${escapeHtml(item.id)}" title="${escapeHtml(bi('تعديل', 'עריכה'))}" aria-label="${escapeHtml(bi('تعديل', 'עריכה'))}"><i data-lucide="pencil" class="w-4 h-4 pointer-events-none"></i></button>
+          <button type="button" class="item-del-btn p-1.5 rounded-lg text-slate-500 hover:bg-rose-50 hover:text-rose-700" data-kind="${kind}" data-id="${escapeHtml(item.id)}" title="${escapeHtml(bi('حذف', 'מחיקה'))}" aria-label="${escapeHtml(bi('حذف', 'מחיקה'))}"><i data-lucide="trash-2" class="w-4 h-4 pointer-events-none"></i></button>
+        </span>`;
     }
 
     function isCoordinator() {
@@ -2827,6 +2886,58 @@
       window._msRowHtml = rowHtml;
     }
 
+    // ==================== تعديل وحذف الامتحانات وأوراق العمل ====================
+    const ITEM_TYPES = {
+      exam: ['امتحان فصلي', 'متكونت', 'مسح تشخيصي'],
+      bank: ['ورقة عمل', 'حقيبة تعليمية', 'لائحة قوانين', 'نشاط صفي']
+    };
+
+    function openItemDeleteModal(kind, id) {
+      const item = (state[kind === 'exam' ? 'examItems' : 'bankItems'] || []).find(x => x.id === id);
+      if (!canManageItem(item)) return;
+      openModal(`
+        <div class="space-y-4 text-right">
+          <h3 class="text-base font-bold text-slate-900">${escapeHtml(bi(kind === 'exam' ? 'حذف الامتحان' : 'حذف المادة', kind === 'exam' ? 'מחיקת המבחן' : 'מחיקת החומר'))}</h3>
+          <p class="text-sm text-slate-700">${escapeHtml(bi(`هل تريد حذف «${item.title}»؟ سيختفي من الموقع لكل الطاقم.`, `למחוק את «${item.title}»? הוא יוסר מהאתר עבור כל הצוות.`))}</p>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" class="close-modal-btn px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">${escapeHtml(bi('إلغاء', 'ביטול'))}</button>
+            <button type="button" id="itemDelConfirmBtn" data-kind="${kind}" data-id="${escapeHtml(id)}" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">${escapeHtml(bi('حذف', 'מחיקה'))}</button>
+          </div>
+        </div>
+      `);
+    }
+
+    function openItemEditModal(kind, id) {
+      const list = kind === 'exam' ? 'examItems' : 'bankItems';
+      const item = (state[list] || []).find(x => x.id === id);
+      if (!canManageItem(item)) return;
+      const types = ITEM_TYPES[kind].includes(item.type) ? ITEM_TYPES[kind] : [item.type].concat(ITEM_TYPES[kind]);
+      openModal(`
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+          <h3 class="text-base font-bold text-slate-900">${bi(kind === 'exam' ? 'تعديل الامتحان' : 'تعديل المادة', kind === 'exam' ? 'עריכת המבחן' : 'עריכת החומר')}</h3>
+          <button type="button" class="close-modal-btn p-2 rounded-lg hover:bg-slate-100" aria-label="close"><i data-lucide="x" class="w-4 h-4"></i></button>
+        </div>
+        <form id="itemEditForm" data-kind="${kind}" data-id="${escapeHtml(id)}" class="pt-4 space-y-3 text-right">
+          <label class="block text-xs font-bold text-slate-700">${bi('العنوان', 'כותרת')}
+            <input id="ieTitle" data-user-edited="1" required class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-200 text-sm" value="${escapeHtml(item.title || '')}">
+          </label>
+          <label class="block text-xs font-bold text-slate-700">${bi('النوع', 'סוג')}
+            <select id="ieType" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-200 text-sm">
+              ${types.map(t => `<option value="${escapeHtml(t)}" ${t === item.type ? 'selected' : ''}>${escapeHtml(t)}</option>`).join('')}
+            </select>
+          </label>
+          <label class="block text-xs font-bold text-slate-700">${bi('استبدال الملف (اختياري)', 'החלפת הקובץ (לא חובה)')}
+            <input id="ieFile" type="file" class="mt-1 w-full text-sm">
+            <span class="block text-[11px] font-normal text-slate-500 mt-1 ltr-num">${escapeHtml(item.fileName || '')}</span>
+          </label>
+          <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+            <button type="button" class="close-modal-btn px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">${bi('إلغاء', 'ביטול')}</button>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-brand-700 text-white text-xs font-bold">${bi('حفظ', 'שמירה')}</button>
+          </div>
+        </form>
+      `);
+    }
+
     // ==================== COORDINATOR ANNOUNCEMENTS BOARD ====================
     function renderAnnouncements() {
       const root = document.getElementById('announcementsRoot');
@@ -3279,7 +3390,7 @@
                   ${escapeHtml(bi('نموذج التوثيق الأسبوعي — ماذا نعلّم هذا الأسبوع', 'טופס תכנון שבועי — מה מלמדים השבוע'))}
                 </h3>
                 <p class="text-[11px] text-brand-100 mt-0.5">
-                  ${escapeHtml(bi('آخر تحديث:', 'עדכון אחרון:'))} ${escapeHtml(plan.updatedBy || 'طاقم الرياضيات')} • <span class="ltr-num">${escapeHtml(plan.updatedAt || '15/12/2026')}</span>
+                  ${escapeHtml(bi('آخر تحديث:', 'עדכון אחרון:'))} ${escapeHtml(plan.updatedBy || 'طاقم الرياضيات')} • <span class="ltr-num">${escapeHtml(plan.updatedAt || '')}</span>
                 </p>
               </div>
               <div class="flex items-center gap-2">
@@ -3958,7 +4069,7 @@
           <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 flex flex-col justify-between gap-3 hover:border-brand-300 transition">
             <div>
               <div class="flex items-center justify-between gap-2">
-                <span class="text-xs font-bold px-2.5 py-1 rounded-lg bg-brand-50 text-brand-800">${escapeHtml(b.type)}</span>
+                <span class="flex items-center gap-1"><span class="text-xs font-bold px-2.5 py-1 rounded-lg bg-brand-50 text-brand-800">${escapeHtml(b.type)}</span>${itemManageButtons('exam', b)}</span>
                 <span class="text-[11px] font-bold px-2.5 py-1 rounded-full ${b.reviewed ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
                   ${b.reviewed ? 'مراجعة مزدوجة ✓' : 'بانتظار مراجعة زميل'}
                 </span>
@@ -4427,7 +4538,7 @@
           <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 flex flex-col justify-between gap-3 hover:border-brand-300 transition">
             <div>
               <div class="flex items-center justify-between gap-2">
-                <span class="text-xs font-bold px-2.5 py-1 rounded-lg bg-brand-50 text-brand-800">${escapeHtml(b.track)}</span>
+                <span class="flex items-center gap-1"><span class="text-xs font-bold px-2.5 py-1 rounded-lg bg-brand-50 text-brand-800">${escapeHtml(b.track)}</span>${itemManageButtons('bank', b)}</span>
                 <span class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">${escapeHtml(b.type)}</span>
               </div>
               <h3 class="text-sm font-bold text-slate-900 mt-3 leading-snug">${escapeHtml(b.title)}</h3>
@@ -4553,7 +4664,7 @@
           fromName: me.role === 'coordinator' ? `${me.name} (المركز)` : me.name,
           toId,
           toName: toUser ? toUser.name : '',
-          date: '15/12/2026 • الآن',
+          date: todayDMY() + ' • ' + nowHM(),
           subject: document.getElementById('dmSubj').value.trim(),
           body: document.getElementById('dmBody').value.trim(),
           read: false
@@ -5229,7 +5340,7 @@
           uploaderName: me.name,
           reviewed: false,
           reviewer: 'بانتظار مراجعة زميل',
-          date: '15/12/2026'
+          date: todayDMY()
         });
         state.selectedExamGrade = g;
         state.selectedExamUnit = u;
@@ -5304,7 +5415,7 @@
           format,
           uploaderId: me.id,
           uploaderName: me.name,
-          date: '15/12/2026'
+          date: todayDMY()
         });
         saveState();
         renderAll();

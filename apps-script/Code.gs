@@ -407,6 +407,18 @@ function applyRule_(c, me, isC, cur, raw) {
     }
     return next;
   }
+  if (c === 'examItems' || c === 'bankItems') {
+    // مادة جديدة تُسجَّل باسم من رفعها؛ التعديل لصاحبها أو للمركز، وغيرهما يعتمد المراجعة فقط
+    if (!cur) return Object.assign({}, item, { uploaderId: me.id, uploaderName: me.name });
+    if (isC || String(cur.uploaderId || '') === me.id) return Object.assign({}, item, { uploaderId: cur.uploaderId, uploaderName: cur.uploaderName });
+    if (c === 'examItems') {
+      const next = Object.assign({}, cur);
+      if ('reviewed' in item) next.reviewed = !!item.reviewed;
+      if ('reviewer' in item) next.reviewer = item.reviewer;
+      return next;
+    }
+    return null;
+  }
   if (c === 'directMessages') {
     if (!cur) return item.fromId === me.id ? item : null;
     if (cur.fromId === me.id) return Object.assign({}, item, { fromId: cur.fromId, toId: cur.toId });
@@ -420,6 +432,7 @@ function canDelete_(c, me, isC, cur) {
   if (c === 'users') return isC && cur.id !== me.id;
   if (c === 'announcements' || c === 'protocols') return isC;
   if (c === 'directMessages') return cur.fromId === me.id || cur.toId === me.id;
+  if (c === 'examItems' || c === 'bankItems') return isC || String(cur.uploaderId || '') === me.id;
   return true;
 }
 
