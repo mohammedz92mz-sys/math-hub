@@ -36,6 +36,11 @@
       direction: ltr;
       display: inline-block;
     }
+    td.ltr-num, th.ltr-num {
+      display: table-cell;
+      direction: rtl;
+      unicode-bidi: plaintext;
+    }
     .whiteboard-surface {
       background-color: #FFFFFF;
       background-image: radial-gradient(#E2E8F0 0.8px, transparent 0.8px);
@@ -116,12 +121,21 @@
       background-color: #F4F7FB;
       color: #3D5E86;
     }
+    @page { size: A4; margin: 16mm 14mm; }
     @media print {
       body.printing-report header,
       body.printing-report #appSidebar,
       body.printing-report main,
       body.printing-report #toastBox,
       body.printing-report #globalSearchOverlay {
+        display: none !important;
+      }
+      body.printing-report {
+        display: block !important;
+        min-height: 0 !important;
+        background: #FFFFFF !important;
+      }
+      body.printing-report > div.flex-1 {
         display: none !important;
       }
       body.printing-report #modalBackdrop {
@@ -399,6 +413,21 @@
 
     <!-- ==================== TAB 1: DASHBOARD ==================== -->
     <section id="tab-dashboard" class="tab-panel hidden space-y-5">
+      <!-- What's new: latest announcements -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+        <div class="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+          <div class="flex items-center gap-2">
+            <i data-lucide="megaphone" class="w-4 h-4 text-brand-700"></i>
+            <h2 id="dashNewsTitle" class="text-base font-bold text-slate-900">מה חדש</h2>
+          </div>
+          <button type="button" id="dashAllNewsBtn" class="text-xs font-bold text-brand-700 hover:text-brand-900 flex items-center gap-1">
+            <span id="dashAllNewsLbl">כל ההודעות</span>
+            <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+        <div id="dashNewsList" class="mt-3 divide-y divide-slate-100"></div>
+      </div>
+
       <!-- Academic Year Progress & Live Bagrut Countdown -->
       <div class="bg-white border border-slate-200 text-slate-800 rounded-2xl p-5 shadow-sm space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
@@ -450,59 +479,6 @@
           </div>
         </div>
       </div>
-      <!-- KPI Row -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-semibold text-slate-500">الالتزام بالـ פריסה (الأسبوع الحالي)</span>
-            <div class="p-2 rounded-lg bg-emerald-50 text-emerald-700"><i data-lucide="trending-up" class="w-4 h-4"></i></div>
-          </div>
-          <div class="mt-2 flex items-baseline gap-2">
-            <span id="kpiPacePct" class="text-2xl font-bold text-slate-900 ltr-num">0%</span>
-            <span id="kpiPaceSub" class="text-xs text-emerald-700 font-medium"></span>
-          </div>
-          <div class="w-full bg-slate-100 h-2 rounded-full mt-3 overflow-hidden">
-            <div id="kpiPaceBar" class="bg-emerald-600 h-full rounded-full transition-all duration-300" style="width: 0%"></div>
-          </div>
-        </div>
-
-        <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-semibold text-slate-500">مهام الجلسات المفتوحة</span>
-            <div class="p-2 rounded-lg bg-amber-50 text-amber-700"><i data-lucide="list-checks" class="w-4 h-4"></i></div>
-          </div>
-          <div class="mt-2 flex items-baseline gap-2">
-            <span id="kpiOpenTasks" class="text-2xl font-bold text-slate-900 ltr-num">0</span>
-            <span id="kpiDoneTasks" class="text-xs text-slate-500"></span>
-          </div>
-          <p class="text-xs text-slate-500 mt-2">اضغط على أي مهمة أدناه لتحديث حالتها فوراً</p>
-        </div>
-
-        <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-semibold text-slate-500">العد التنازلي لأقرب بجروت شتوي</span>
-            <div class="p-2 rounded-lg bg-brand-50 text-brand-700"><i data-lucide="hourglass" class="w-4 h-4"></i></div>
-          </div>
-          <div class="mt-2 flex items-baseline gap-2">
-            <span id="kpiBagrutDays" class="text-2xl font-bold text-brand-700 ltr-num">28</span>
-            <span class="text-xs font-semibold text-slate-700">يوماً | ימים</span>
-          </div>
-          <p class="text-xs text-slate-500 mt-2">نموذج <span class="ltr-num font-semibold">35472</span> — <span class="ltr-num">12/01/2027</span></p>
-        </div>
-
-        <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-semibold text-slate-500">مواد بنك الامتحانات المعتمدة</span>
-            <div class="p-2 rounded-lg bg-sky-50 text-sky-700"><i data-lucide="shield-check" class="w-4 h-4"></i></div>
-          </div>
-          <div class="mt-2 flex items-baseline gap-2">
-            <span id="kpiApprovedBank" class="text-2xl font-bold text-slate-900 ltr-num">0</span>
-            <span id="kpiPendingBank" class="text-xs text-amber-700 font-medium"></span>
-          </div>
-          <p class="text-xs text-slate-500 mt-2">معايرة مزدوجة + مفتاح تصحيح موحد</p>
-        </div>
-      </div>
-
       <!-- Main Grid: Latest Meeting Pulse + Action Items -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <div class="lg:col-span-7 bg-white rounded-xl border border-slate-200 shadow-sm p-5 flex flex-col justify-between">
@@ -546,7 +522,7 @@
           </div>
         </div>
 
-        <div class="lg:col-span-5 space-y-5">
+        <div class="lg:col-span-5 space-y-5 order-first lg:order-none">
           <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
             <div class="flex items-center justify-between pb-3 border-b border-slate-100">
               <h2 class="text-base font-bold text-slate-900">جدول التكليفات والمتابعة</h2>
@@ -565,6 +541,59 @@
             </div>
             <div id="milestonesList" class="mt-3 space-y-2.5"></div>
           </div>
+        </div>
+      </div>
+
+      <!-- KPI Row -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-500">الالتزام بالـ פריסה (الأسبوع الحالي)</span>
+            <div class="p-2 rounded-lg bg-emerald-50 text-emerald-700"><i data-lucide="trending-up" class="w-4 h-4"></i></div>
+          </div>
+          <div class="mt-2 flex items-baseline gap-2">
+            <span id="kpiPacePct" class="text-2xl font-bold text-slate-900 ltr-num">0%</span>
+            <span id="kpiPaceSub" class="text-xs text-emerald-700 font-medium"></span>
+          </div>
+          <div class="w-full bg-slate-100 h-2 rounded-full mt-3 overflow-hidden">
+            <div id="kpiPaceBar" class="bg-emerald-600 h-full rounded-full transition-all duration-300" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-500">مهام الجلسات المفتوحة</span>
+            <div class="p-2 rounded-lg bg-amber-50 text-amber-700"><i data-lucide="list-checks" class="w-4 h-4"></i></div>
+          </div>
+          <div class="mt-2 flex items-baseline gap-2">
+            <span id="kpiOpenTasks" class="text-2xl font-bold text-slate-900 ltr-num">0</span>
+            <span id="kpiDoneTasks" class="text-xs text-slate-500"></span>
+          </div>
+          <p class="text-xs text-slate-500 mt-2">اضغط على أي مهمة أدناه لتحديث حالتها فوراً</p>
+        </div>
+
+        <div class="hidden">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-500">العد التنازلي لأقرب بجروت شتوي</span>
+            <div class="p-2 rounded-lg bg-brand-50 text-brand-700"><i data-lucide="hourglass" class="w-4 h-4"></i></div>
+          </div>
+          <div class="mt-2 flex items-baseline gap-2">
+            <span id="kpiBagrutDays" class="text-2xl font-bold text-brand-700 ltr-num">28</span>
+            <span class="text-xs font-semibold text-slate-700">يوماً | ימים</span>
+          </div>
+          <p class="text-xs text-slate-500 mt-2">نموذج <span class="ltr-num font-semibold">35472</span> — <span class="ltr-num">12/01/2027</span></p>
+        </div>
+
+        <div class="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-500">مواد بنك الامتحانات المعتمدة</span>
+            <div class="p-2 rounded-lg bg-sky-50 text-sky-700"><i data-lucide="shield-check" class="w-4 h-4"></i></div>
+          </div>
+          <div class="mt-2 flex items-baseline gap-2">
+            <span id="kpiApprovedBank" class="text-2xl font-bold text-slate-900 ltr-num">0</span>
+            <span id="kpiPendingBank" class="text-xs text-amber-700 font-medium"></span>
+          </div>
+          <p class="text-xs text-slate-500 mt-2">معايرة مزدوجة + مفتاح تصحيح موحد</p>
         </div>
       </div>
     </section>
@@ -754,6 +783,17 @@
       </div>
     </section>
 
+      <!-- Official footer -->
+      <footer class="no-print mt-8 pt-5 border-t border-slate-200 text-xs text-slate-500 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <img src="logo.png" alt="" class="w-9 h-9 object-contain opacity-90" />
+          <div>
+            <div class="font-bold text-slate-700">תיכון מקיף אורט אלהואשלה • סמל מוסד 648279 | ثانوية أورط الهواشلة الشاملة • رمز المؤسسة 648279</div>
+            <div>פורטל פנימי לצוות המתמטיקה • שנה"ל תשפ"ז | منظومة داخلية لطاقم الرياضيات • العام الدراسي 2026–2027</div>
+          </div>
+        </div>
+        <div class="sm:text-left">העריכה למורי הצוות בלבד | التعديل لمعلمي الطاقم فقط</div>
+      </footer>
     </main>
   </div>
 
@@ -1217,6 +1257,7 @@
     });
 
     document.addEventListener('click', e => {
+      if (e.target.closest('#dashAllNewsBtn') || e.target.closest('.dash-news-item')) { switchTab('announcements'); return; }
       if (e.target.closest('#darkModeBtnSb')) { document.getElementById('darkModeBtn').click(); return; }
       if (e.target.closest('#openAdminPanelBtn')) { openAdminPanel(); return; }
       if (e.target.closest('#openChangePassBtn')) { openChangePasswordModal(); return; }
@@ -2538,7 +2579,33 @@
       document.getElementById('kpiPendingBank').textContent = pending > 0 ? bi(`${pending} بانتظار مراجعة`, `${pending} ממתינים לבדיקה`) : bi('الكل معتمد ✓', 'הכול מאושר ✓');
     }
 
+    function renderDashNews() {
+      const box = document.getElementById('dashNewsList');
+      if (!box) return;
+      document.getElementById('dashNewsTitle').textContent = bi('ما الجديد', 'מה חדש');
+      document.getElementById('dashAllNewsLbl').textContent = bi('كل الإعلانات', 'כל ההודעות');
+      const me = getActiveUser();
+      const anns = (state.announcements || []).slice().sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0)).slice(0, 3);
+      if (!anns.length) {
+        box.innerHTML = `<p class="py-3 text-sm text-slate-500">${escapeHtml(bi('لا توجد إعلانات حاليًا.', 'אין הודעות כרגע.'))}</p>`;
+        return;
+      }
+      box.innerHTML = anns.map(a => {
+        const title = bi(a.titleAr || a.title || '', a.titleHe || a.titleAr || a.title || '');
+        const unread = me && !(a.ackedBy || []).includes(me.id);
+        return `
+          <button type="button" class="dash-news-item w-full text-right py-3 flex items-start gap-3 hover:bg-slate-50 rounded-lg px-1 transition">
+            <span class="mt-1.5 w-2 h-2 rounded-full shrink-0 ${unread ? 'bg-accent-600' : 'bg-slate-300'}"></span>
+            <span class="flex-1 min-w-0">
+              <span class="block text-sm font-semibold text-slate-800">${escapeHtml(title)}</span>
+              <span class="block text-xs text-slate-500 mt-0.5 ltr-num">${escapeHtml(a.date || '')}${a.pinned ? ' • ' + escapeHtml(bi('مثبّت', 'מוצמד')) : ''}${unread ? ' • ' + escapeHtml(bi('لم تؤكد القراءة', 'טרם אישרת קריאה')) : ''}</span>
+            </span>
+          </button>`;
+      }).join('');
+    }
+
     function renderDashboard() {
+      renderDashNews();
       const sorted = [...state.protocols].sort((a, b) => (b.weekId || '').localeCompare(a.weekId || ''));
       const latest = sorted[0];
       if (latest) {
@@ -4434,16 +4501,21 @@
       const bagrut = state.bagrutReadiness || [];
       const gapAlerts = bagrut.filter(b => Math.abs(b.magenAvg - b.expectedBagrut) > 15);
       const radarLogs = state.examRadarLogs || [];
+      const coord = (state.users || []).find(u => u.role === 'coordinator');
+      const coordName = coord ? coord.name : '';
+      const now = new Date();
+      const todayStr = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
 
       openModal(`
+        <div class="hidden print:block text-[11px] text-slate-500 mb-2">${escapeHtml(bi('إلى: إدارة المدرسة ومفتش الرياضيات', 'לכבוד: הנהלת בית הספר ומפמ"ר מתמטיקה'))}</div>
         <div class="space-y-4">
           <div class="flex items-center justify-between border-b-2 border-brand-700 pb-3">
             <div class="flex items-center gap-3">
               <img src="${SCHOOL_LOGO_URI}" alt="אורט אלהואשלה" class="w-14 h-14 object-contain shrink-0 drop-shadow-xs" />
               <div>
-              <div class="text-xs font-extrabold text-brand-700">${escapeHtml(bi('ثانوية أورط الهواشلة — طاقم الرياضيات', 'תיכון אורט אלהואשלה — צוות מתמטיקה'))}</div>
+              <div class="text-xs font-extrabold text-brand-700">${escapeHtml(bi('ثانوية أورط الهواشلة (رمز المؤسسة 648279) — طاقم الرياضيات', 'תיכון אורט אלהואשלה (סמל מוסד 648279) — צוות מתמטיקה'))}</div>
               <h3 class="text-lg font-extrabold text-slate-900 mt-0.5">${escapeHtml(bi('تقرير المركز الشهري للإدارة والمفتش — תשפ"ז', 'דוח רכז חודשי להנהלה ולמפמ"ר — תשפ"ז'))}</h3>
-              <div class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(bi('مركز الموضوع: أ. يونس شحادة • التاريخ: 15/12/2026', 'רכז המקצוע: יונס שחאדה • תאריך הפקה: 15/12/2026'))}</div>
+              <div class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(bi(`مركز الموضوع: أ. ${coordName} • تاريخ الإصدار: ${todayStr}`, `רכז המקצוע: ${coordName} • תאריך הפקה: ${todayStr}`))}</div>
               </div>
             </div>
             <button type="button" class="close-modal-btn no-print p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>
@@ -4494,6 +4566,13 @@
               </tbody>
             </table></div>
           </div>
+
+          <div class="grid grid-cols-3 gap-6 pt-8 text-xs text-slate-600">
+            <div><div class="border-t border-slate-400 pt-1.5">${escapeHtml(bi('اسم المركز', 'שם הרכז/ת'))}: ${escapeHtml(coordName)}</div></div>
+            <div><div class="border-t border-slate-400 pt-1.5">${escapeHtml(bi('التوقيع', 'חתימה'))}</div></div>
+            <div><div class="border-t border-slate-400 pt-1.5">${escapeHtml(bi('التاريخ', 'תאריך'))}: <span class="ltr-num">${todayStr}</span></div></div>
+          </div>
+          <div class="text-[10px] text-slate-400 text-center pt-2">${escapeHtml(bi('مستند داخلي — ثانوية أورط الهواشلة', 'מסמך פנימי — תיכון אורט אלהואשלה'))}</div>
 
           <div class="flex justify-end gap-2 pt-3 border-t border-slate-100 no-print">
             <button type="button" class="close-modal-btn px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">${escapeHtml(bi('إغلاق', 'סגירה'))}</button>
