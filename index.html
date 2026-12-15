@@ -448,46 +448,21 @@
             </div>
             <div class="text-xs text-slate-500 mt-1" id="dashYearProgressText">התקדמות שנה"ל (ספטמבר 2026 – יוני 2027): 36%</div>
           </div>
+          <div class="flex flex-wrap items-center gap-2">
+          <button type="button" id="editMilestonesBtn" class="coord-only hidden px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition">
+            <i data-lucide="calendar-cog" class="w-3.5 h-3.5"></i>
+            <span id="editMilestonesLbl">עריכת מועדים</span>
+          </button>
           <button type="button" id="dashOpenReportBtn" class="px-3.5 py-2 rounded-xl bg-brand-50 hover:bg-brand-100 border border-brand-200 text-brand-800 text-xs font-extrabold flex items-center gap-1.5 transition">
             <i data-lucide="printer" class="w-3.5 h-3.5"></i>
             <span id="dashReportBtnLbl">הפקת דוח רכז חודשי (PDF)</span>
           </button>
+          </div>
         </div>
         <div class="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
-          <div class="h-full bg-brand-600 rounded-full" style="width: 36%"></div>
+          <div id="dashYearBar" class="h-full bg-brand-600 rounded-full" style="width: 0%"></div>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
-            <div>
-              <div class="text-[11px] text-slate-600 font-semibold">ماتكونت نموذج 35472 (ثاني عشر 4 وحدات) | מתכונת שאלון 35472 (י"ב 4 יח"ל)</div>
-              <div class="text-xs text-slate-500 ltr-num mt-0.5">20/12/2026</div>
-            </div>
-            <div class="text-left">
-              <span class="text-xl font-extrabold text-accent-700 ltr-num">5</span>
-              <span class="text-[11px] font-bold block text-slate-600">أيام | ימים</span>
-            </div>
-          </div>
-          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
-            <div>
-              <div class="text-[11px] text-slate-600 font-semibold">بجروت الشتاء — نموذج 35472 | בגרות חורף — שאלון 35472</div>
-              <div class="text-xs text-slate-500 ltr-num mt-0.5">12/01/2027</div>
-            </div>
-            <div class="text-left">
-              <span class="text-xl font-extrabold text-brand-800 ltr-num">28</span>
-              <span class="text-[11px] font-bold block text-slate-600">أيام | ימים</span>
-            </div>
-          </div>
-          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
-            <div>
-              <div class="text-[11px] text-slate-600 font-semibold">مسح منتصف السنة — الصف التاسع | מיפוי אמצע שנה — כיתה ט'</div>
-              <div class="text-xs text-slate-500 ltr-num mt-0.5">25/01/2027</div>
-            </div>
-            <div class="text-left">
-              <span class="text-xl font-extrabold text-emerald-700 ltr-num">41</span>
-              <span class="text-[11px] font-bold block text-slate-600">أيام | ימים</span>
-            </div>
-          </div>
-        </div>
+        <div id="dashCountdownTiles" class="grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
       </div>
       <!-- Main Grid: Latest Meeting Pulse + Action Items -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -1252,6 +1227,21 @@
         }, r => bi(`تمت إضافة ${escapeHtml(r.user.name)}. كلمة المرور المؤقتة: <span class="ltr-num">${r.tempPassword}</span>`,
                    `${escapeHtml(r.user.name)} נוסף/ה. סיסמה זמנית: <span class="ltr-num">${r.tempPassword}</span>`));
       }
+      if (e.target && e.target.id === 'milestonesForm') {
+        e.preventDefault();
+        if (!isCoordinator()) return;
+        const list = [...document.querySelectorAll('#msRows .ms-row')].map(r => {
+          const iso = r.querySelector('.ms-date').value;
+          const [y, mo, d] = iso.split('-');
+          return { title: r.querySelector('.ms-ar').value.trim(), titleHe: r.querySelector('.ms-he').value.trim(), date: iso ? `${d}/${mo}/${y}` : '' };
+        }).filter(m => (m.title || m.titleHe) && m.date);
+        state.milestones = list;
+        saveState();
+        renderAll();
+        closeModal();
+        showToast(bi('تم حفظ المواعيد ✓', 'המועדים נשמרו ✓'));
+        return;
+      }
       if (e.target && e.target.id === 'changePassForm') {
         e.preventDefault();
         const err = document.getElementById('cpErr');
@@ -1271,6 +1261,13 @@
 
     document.addEventListener('click', e => {
       if (e.target.closest('#dashAllNewsBtn') || e.target.closest('.dash-news-item')) { switchTab('announcements'); return; }
+      if (e.target.closest('#editMilestonesBtn')) { openMilestonesModal(); return; }
+      if (e.target.closest('#msAddRow')) {
+        document.getElementById('msRows').insertAdjacentHTML('beforeend', window._msRowHtml());
+        if (window.lucide) lucide.createIcons();
+        return;
+      }
+      if (e.target.closest('.ms-del')) { e.target.closest('.ms-row').remove(); return; }
       if (e.target.closest('#darkModeBtnSb')) { document.getElementById('darkModeBtn').click(); return; }
       if (e.target.closest('#openAdminPanelBtn')) { openAdminPanel(); return; }
       if (e.target.closest('#openChangePassBtn')) { openChangePasswordModal(); return; }
@@ -1928,7 +1925,6 @@
       setTxt('sbLegendTitle', 'الترميز اللوني للمسارات:', 'קידוד צבעים לפי מסלול:');
       setTxt('sbReportBtnLbl', 'تقرير المركز الشهري (PDF)', 'דוח רכז למנהל (PDF)');
       setTxt('dashCountdownTitle', 'العد التنازلي للبجروت وتقدم العام الدراسي תשפ"ז', 'ספירה לאחור לבגרות ולוח התקדמות שנת הלימודים תשפ"ז');
-      setTxt('dashYearProgressText', 'نسبة التقدم في العام الدراسي (سبتمبر 2026 – يونيو 2027): 36%', 'התקדמות שנה"ל (ספטמבר 2026 – יוני 2027): 36%');
       setTxt('dashReportBtnLbl', 'تقرير المركز الشهري (PDF)', 'הפקת דוח רכז חודשי (PDF)');
       document.body.classList.toggle('dark-mode', !!state.darkMode);
     }
@@ -2675,21 +2671,118 @@
         </div>
       `).join('');
 
+      renderMilestones();
+    }
+
+    // ==================== MILESTONES & ACADEMIC YEAR (from data) ====================
+    function parseDMY(str) {
+      const m = String(str || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+      return m ? new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1])) : null;
+    }
+    function todayMidnight() {
+      const d = new Date();
+      return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    }
+    function daysUntil(str) {
+      const d = parseDMY(str);
+      return d ? Math.round((d - todayMidnight()) / 86400000) : null;
+    }
+    function milestoneTitle(m) {
+      return bi(m.title || m.titleHe || '', m.titleHe || m.title || '');
+    }
+    function daysLabel(n) {
+      if (n === null) return '';
+      if (n === 0) return bi('اليوم', 'היום');
+      if (n === 1) return bi('غدًا', 'מחר');
+      if (n < 0) return bi('انتهى', 'עבר');
+      return bi(`بعد ${n} يومًا`, `בעוד ${n} ימים`);
+    }
+    function sortedMilestones() {
+      // القادمة أولًا بالترتيب الزمني، ثم المنتهية من الأحدث إلى الأقدم
+      const list = (state.milestones || []).slice();
+      const up = list.filter(m => (daysUntil(m.date) ?? -1) >= 0).sort((a, b) => parseDMY(a.date) - parseDMY(b.date));
+      const past = list.filter(m => (daysUntil(m.date) ?? -1) < 0).sort((a, b) => (parseDMY(b.date) || 0) - (parseDMY(a.date) || 0));
+      return up.concat(past);
+    }
+
+    function renderMilestones() {
+      // academic year progress: 1 September – 20 June
+      const t = todayMidnight();
+      const y0 = t.getMonth() >= 8 ? t.getFullYear() : t.getFullYear() - 1;
+      const start = new Date(y0, 8, 1), end = new Date(y0 + 1, 5, 20);
+      const pct = Math.max(0, Math.min(100, Math.round(((t - start) / (end - start)) * 100)));
+      const bar = document.getElementById('dashYearBar');
+      if (bar) bar.style.width = pct + '%';
+      const yt = document.getElementById('dashYearProgressText');
+      if (yt) yt.textContent = bi(`نسبة التقدم في العام الدراسي (سبتمبر ${y0} – يونيو ${y0 + 1}): ${pct}%`, `התקדמות שנה"ל (ספטמבר ${y0} – יוני ${y0 + 1}): ${pct}%`);
+      const lbl = document.getElementById('editMilestonesLbl');
+      if (lbl) lbl.textContent = bi('تعديل المواعيد', 'עריכת מועדים');
+
+      const all = sortedMilestones();
+      const upcoming = all.filter(m => (daysUntil(m.date) ?? -1) >= 0);
+      const tiles = document.getElementById('dashCountdownTiles');
+      if (tiles) {
+        tiles.innerHTML = upcoming.length ? upcoming.slice(0, 3).map((m, i) => {
+          const n = daysUntil(m.date);
+          return `
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <div class="text-[11px] text-slate-600 font-semibold">${escapeHtml(milestoneTitle(m))}</div>
+                <div class="text-xs text-slate-500 ltr-num mt-0.5">${escapeHtml(m.date)}</div>
+              </div>
+              <div class="text-left shrink-0">
+                <span class="text-xl font-extrabold ${i === 0 ? 'text-accent-700' : 'text-brand-800'} ltr-num">${n}</span>
+                <span class="text-[11px] font-bold block text-slate-600">${escapeHtml(bi('أيام', 'ימים'))}</span>
+              </div>
+            </div>`;
+        }).join('') : `<p class="sm:col-span-3 text-sm text-slate-500 py-2">${escapeHtml(bi('لا توجد مواعيد قادمة. يضيفها المركز من «تعديل المواعيد».', 'אין מועדים קרובים. הרכז מוסיף אותם ב"עריכת מועדים".'))}</p>`;
+      }
+
       const mList = document.getElementById('milestonesList');
-      mList.innerHTML = state.milestones.map(m => {
-        const badgeCls = m.tone === 'accent' ? 'bg-accent-100 text-accent-700' :
-                         m.tone === 'amber' ? 'bg-amber-100 text-amber-800' :
-                         m.tone === 'brand' ? 'bg-brand-100 text-brand-800' : 'bg-slate-100 text-slate-700';
-        return `
-          <div class="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-slate-50 border border-slate-100">
-            <div>
-              <div class="text-xs font-bold text-slate-800">${escapeHtml(m.title)}</div>
-              <div class="text-[11px] text-slate-500 ltr-num mt-0.5">${escapeHtml(m.date)}</div>
-            </div>
-            <span class="text-[11px] font-bold px-2.5 py-1 rounded-full shrink-0 ${badgeCls}">${escapeHtml(m.badge)}</span>
+      if (mList) {
+        mList.innerHTML = all.length ? all.map(m => {
+          const n = daysUntil(m.date);
+          const past = n !== null && n < 0;
+          const badgeCls = past ? 'bg-slate-100 text-slate-500' : n <= 7 ? 'bg-accent-100 text-accent-700' : 'bg-brand-100 text-brand-800';
+          return `
+            <div class="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-slate-50 border border-slate-100 ${past ? 'opacity-60' : ''}">
+              <div>
+                <div class="text-xs font-bold text-slate-800">${escapeHtml(milestoneTitle(m))}</div>
+                <div class="text-[11px] text-slate-500 ltr-num mt-0.5">${escapeHtml(m.date)}</div>
+              </div>
+              <span class="text-[11px] font-bold px-2.5 py-1 rounded-full shrink-0 ${badgeCls}">${escapeHtml(daysLabel(n))}</span>
+            </div>`;
+        }).join('') : `<p class="text-sm text-slate-500">${escapeHtml(bi('لا توجد مواعيد بعد.', 'אין מועדים עדיין.'))}</p>`;
+      }
+    }
+
+    function openMilestonesModal() {
+      if (!isCoordinator()) return;
+      const rows = sortedMilestones();
+      const toIso = d => { const x = parseDMY(d); return x ? `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}` : ''; };
+      const rowHtml = (m = {}) => `
+        <div class="ms-row grid grid-cols-1 sm:grid-cols-[1fr_1fr_150px_40px] gap-2 items-center p-2 rounded-lg bg-slate-50 border border-slate-200">
+          <input data-user-edited="1" class="ms-he px-2.5 py-2 rounded-lg border border-slate-200 text-sm" placeholder="שם המועד (עברית)" value="${escapeHtml(m.titleHe || '')}">
+          <input data-user-edited="1" class="ms-ar px-2.5 py-2 rounded-lg border border-slate-200 text-sm" placeholder="اسم الموعد (عربي)" value="${escapeHtml(m.title || '')}">
+          <input type="date" class="ms-date px-2.5 py-2 rounded-lg border border-slate-200 text-sm" value="${toIso(m.date)}">
+          <button type="button" class="ms-del p-2 rounded-lg text-rose-600 hover:bg-rose-50" aria-label="delete"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+        </div>`;
+      openModal(`
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+          <h3 class="text-base font-bold text-slate-900">${bi('تعديل المواعيد والعد التنازلي', 'עריכת מועדים וספירה לאחור')}</h3>
+          <button type="button" class="close-modal-btn p-2 rounded-lg hover:bg-slate-100" aria-label="close"><i data-lucide="x" class="w-4 h-4"></i></button>
+        </div>
+        <form id="milestonesForm" class="pt-4 space-y-3 text-right">
+          <p class="text-xs text-slate-500">${bi('أقرب ثلاثة مواعيد قادمة تظهر في العد التنازلي، والعدّ يُحسب تلقائيًا من تاريخ اليوم.', 'שלושת המועדים הקרובים מוצגים בספירה לאחור; מספר הימים מחושב אוטומטית מהיום.')}</p>
+          <div id="msRows" class="space-y-2">${(rows.length ? rows : [{}]).map(rowHtml).join('')}</div>
+          <button type="button" id="msAddRow" class="text-xs font-bold text-brand-700 hover:underline">+ ${bi('إضافة موعد', 'הוספת מועד')}</button>
+          <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+            <button type="button" class="close-modal-btn px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">${bi('إلغاء', 'ביטול')}</button>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-brand-700 text-white text-xs font-bold">${bi('حفظ', 'שמירה')}</button>
           </div>
-        `;
-      }).join('');
+        </form>
+      `);
+      window._msRowHtml = rowHtml;
     }
 
     // ==================== COORDINATOR ANNOUNCEMENTS BOARD ====================
