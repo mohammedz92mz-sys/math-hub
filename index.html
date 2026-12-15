@@ -816,6 +816,7 @@
     const LOCAL_STATE_KEY = 'ort_hawashla_math_hub_v14';
     const UI_STATE_KEY = 'ort_hawashla_math_hub_ui_v1';
     const TOKEN_KEY = 'ort_hawashla_math_hub_token';
+    const DATA_CACHE_KEY = 'ort_hawashla_math_hub_cache_v1';
     const MAX_UPLOAD_MB = 15;
 
     const Sync = { token: null, snap: null, pushTimer: null, retryTimer: null, pushing: false, again: false, lastDataJson: '', sheetUrl: '', ready: false };
@@ -899,7 +900,27 @@
       if (r.user && !state.users.some(u => u.id === r.user.id)) state.users.push(r.user);
       Sync.sheetUrl = r.sheetUrl || '';
       Sync.snap = snapOf();
+      saveDataCache(r);
       return true;
+    }
+
+    // نسخة محلية من آخر بيانات مشتركة لعرض الموقع فورًا؛ بدون الرسائل والملاحظات الخاصة
+    function saveDataCache(r) {
+      try {
+        const data = Object.assign({}, r.data, { directMessages: [] });
+        data.users = (r.data.users || []).map(u => { const o = Object.assign({}, u); delete o.privateNote; return o; });
+        const user = r.user ? Object.assign({}, r.user, { privateNote: undefined }) : null;
+        lsSet(DATA_CACHE_KEY, JSON.stringify({ data, user, savedAt: Date.now() }));
+      } catch (e) {}
+    }
+
+    function loadDataCache() {
+      try {
+        const c = JSON.parse(lsGet(DATA_CACHE_KEY) || 'null');
+        return c && c.data ? c : null;
+      } catch (e) {
+        return null;
+      }
     }
 
     async function pullState(force) {
@@ -983,16 +1004,36 @@
 
     async function bootSync() {
       if (!API_URL) return;
-      setLoadingOverlay('show');
       Sync.token = lsGet(TOKEN_KEY);
-      try {
-        await pullState(true);
+      const cached = loadDataCache();
+      if (cached) {
+        // عرض فوري من آخر نسخة محفوظة، ثم تحديث في الخلفية
+        applyServerState({ data: cached.data, user: Sync.token ? cached.user : null }, true);
+        Sync.lastDataJson = '';
         Sync.ready = true;
         setLoadingOverlay('hide');
         renderAll();
+      } else {
+        setLoadingOverlay('show');
+      }
+      try {
+        const fresh = await apiCall({ action: 'state', token: Sync.token || '' });
+        if (!fresh.ok) throw new Error(fresh.error || 'state');
+        if (Sync.token && !fresh.user) { Sync.token = null; lsDel(TOKEN_KEY); }
+        if (!Sync.pushing && !hasUnsavedChanges()) {
+          applyServerState(fresh, true);
+          renderAll();
+        } else {
+          saveDataCache(fresh);
+        }
+        Sync.ready = true;
+        setLoadingOverlay('hide');
       } catch (err) {
-        setLoadingOverlay('error');
-        return;
+        if (!cached) {
+          setLoadingOverlay('error');
+          return;
+        }
+        showToast(bi('تعذّر تحديث البيانات — تُعرض آخر نسخة محفوظة', 'לא ניתן לעדכן — מוצגת הגרסה השמורה האחרונה'), 'amber');
       }
       if (!Sync.pollTimer) {
         Sync.pollTimer = setInterval(pollServer, 60000);
@@ -1016,7 +1057,8 @@
       if (!r.ok) return r;
       Sync.token = r.token;
       lsSet(TOKEN_KEY, r.token);
-      await pullState(true);
+      if (r.state && r.state.ok) applyServerState(r.state, true);
+      else await pullState(true);
       return r;
     }
 

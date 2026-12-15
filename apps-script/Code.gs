@@ -26,6 +26,8 @@ const USER_SECRET = ['passwordHash', 'salt', 'tempPassword'];
 const TOKEN_SECONDS = 6 * 3600;   // مدة الجلسة (الحد الأقصى في Apps Script)
 const MAX_UPLOAD_MB = 15;
 const HASH_ROUNDS = 300;
+const CACHE_KEY = 'alldata_v1';
+const CACHE_SECONDS = 6 * 3600;   // تُحدَّث النسخة المخزنة عند كل حفظ، وعند كل تعديل يدوي في الجدول (onEdit)
 
 // ==================== نقاط الدخول ====================
 
@@ -161,6 +163,52 @@ function writeTable_(t, rows) {
   range.setNumberFormat('@');
   range.setValues(values);
   t.headers = headers;
+  patchCache_(sh.getName(), rows);
+}
+
+// ==================== نسخة مخزنة من البيانات (للسرعة) ====================
+
+function getAllData_() {
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get(CACHE_KEY);
+  if (hit) {
+    try {
+      return JSON.parse(hit);
+    } catch (e) {}
+  }
+  const data = {};
+  COLLECTIONS.forEach(c => { data[c] = readTable_(c).rows; });
+  data.settings = readSettings_();
+  try {
+    cache.put(CACHE_KEY, JSON.stringify(data), CACHE_SECONDS);
+  } catch (e) {}   // أكبر من حد التخزين: نعمل بدونه
+  return data;
+}
+
+function patchCache_(name, rows) {
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get(CACHE_KEY);
+  if (!hit) return;
+  try {
+    const d = JSON.parse(hit);
+    if (name === SETTINGS_SHEET) {
+      const s = {};
+      rows.forEach(r => { if (r.key !== undefined) s[String(r.key)] = r.value; });
+      d.settings = s;
+    } else if (COLLECTIONS.indexOf(name) >= 0) {
+      d[name] = rows;
+    } else {
+      return;
+    }
+    cache.put(CACHE_KEY, JSON.stringify(d), CACHE_SECONDS);
+  } catch (e) {
+    cache.remove(CACHE_KEY);
+  }
+}
+
+/** تعديل يدوي في الجدول: نلغي النسخة المخزنة ليظهر التعديل في الموقع فورًا. */
+function onEdit(e) {
+  CacheService.getScriptCache().remove(CACHE_KEY);
 }
 
 function readSettings_() {
@@ -225,7 +273,7 @@ function userFromToken_(token) {
   const cache = CacheService.getScriptCache();
   const id = cache.get('tok_' + token);
   if (!id) return null;
-  const u = readTable_('users').rows.find(x => x.id === id);
+  const u = (getAllData_().users || []).find(x => x.id === id);
   if (!u || !isActive_(u)) return null;
   cache.put('tok_' + token, id, TOKEN_SECONDS);
   return u;
@@ -260,7 +308,7 @@ function login_(req) {
     writeTable_(t, t.rows);
     const token = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
     cache.put('tok_' + token, u.id, TOKEN_SECONDS);
-    return { ok: true, token: token, user: publicUser_(u, u) };
+    return { ok: true, token: token, user: publicUser_(u, u), state: getState_(u) };
   });
 }
 
@@ -279,15 +327,16 @@ function changePassword_(me, req) {
 // ==================== قراءة الحالة ====================
 
 function getState_(me) {
+  const all = getAllData_();
   const data = {};
   COLLECTIONS.forEach(c => {
-    let items = readTable_(c).rows;
+    let items = (all[c] || []).slice();
     if (c === 'users') items = items.filter(isActive_).map(u => publicUser_(u, me));
     if (c === 'directMessages') items = me ? items.filter(m => m.fromId === me.id || m.toId === me.id) : [];
     if (c === 'mobilityRecords' && !me) items = [];   // بيانات طلاب — للمعلمين فقط
     data[c] = items;
   });
-  data.settings = readSettings_();
+  data.settings = all.settings || {};
   const res = { ok: true, user: me ? publicUser_(me, me) : null, data: data };
   if (me && me.role === 'coordinator') res.sheetUrl = SpreadsheetApp.getActive().getUrl();
   return res;
