@@ -1882,7 +1882,10 @@
       const collabEl = document.getElementById('mainCollabTagline');
       if (collabEl) collabEl.textContent = bi('التعاون بين معلمي الرياضيات', 'שיתוף פעולה בין מורי מתמטיקה');
       document.getElementById('mainYearLabel').textContent = bi('العام الدراسي', 'שנה"ל');
-      document.getElementById('bannerTitleLabel').textContent = bi('تنبيه مركز الرياضيات (أ. يونس شحادة)', 'הודעת רכז המתמטיקה (יונס שחאדה)');
+      const bannerCoord = (state.users || []).find(u => u.role === 'coordinator');
+      document.getElementById('bannerTitleLabel').textContent = bannerCoord
+        ? bi(`تنبيه مركز الرياضيات (أ. ${bannerCoord.name})`, `הודעת רכז המתמטיקה (${bannerCoord.name})`)
+        : bi('تنبيه مركز الرياضيات', 'הודעת רכז המתמטיקה');
 
       document.getElementById('navLblPersonal').textContent = bi('المنطقة الشخصية', 'אזור אישי');
       document.getElementById('navLblDashboard').textContent = bi('لوحة القيادة', 'לוח בקרה');
@@ -2214,7 +2217,11 @@
     }
 
     function renderBanner() {
-      document.getElementById('bannerText').textContent = state.urgentBanner;
+      const text = (state.urgentBanner || '').trim();
+      document.getElementById('bannerText').textContent = text;
+      // بلا نص: نخفي الشريط للزائر والمعلم، ونبقيه للمركز ليكتب تنبيهًا
+      const box = document.getElementById('urgentBanner');
+      if (box) box.classList.toggle('hidden', !text && !isCoordinator());
     }
 
     // ==================== PERSONAL AREA (אזור אישי) ====================
@@ -2624,6 +2631,12 @@
             </li>
           `;
         }).join('');
+      } else {
+        document.getElementById('latestProtoDate').textContent = '';
+        document.getElementById('latestProtoTitle').textContent = bi('لم تُوثَّق جلسات بعد', 'טרם תועדו ישיבות');
+        document.getElementById('latestProtoMeta').textContent = bi('بعد توثيق أول جلسة تظهر هنا قراراتها.', 'לאחר תיעוד הישיבה הראשונה יופיעו כאן ההחלטות שלה.');
+        document.getElementById('latestProtoTip').textContent = '—';
+        document.getElementById('latestProtoDecisions').innerHTML = '';
       }
 
       const taskList = document.getElementById('actionItemsList');
