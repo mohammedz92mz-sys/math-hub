@@ -27,7 +27,7 @@ const TOKEN_SECONDS = 6 * 3600;   // مدة الجلسة (الحد الأقصى 
 const MAX_UPLOAD_MB = 15;
 const HASH_ROUNDS = 300;
 const CACHE_KEY = 'alldata_v1';
-const CACHE_SECONDS = 6 * 3600;   // تُحدَّث النسخة المخزنة عند كل حفظ، وعند كل تعديل يدوي في الجدول (onEdit)
+const CACHE_SECONDS = 600;   // تُحدَّث عند كل حفظ وكل تعديل يدوي (onEdit)، وتُجدَّد كل 10 دقائق على الأكثر
 
 // ==================== نقاط الدخول ====================
 
