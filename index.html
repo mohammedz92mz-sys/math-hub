@@ -1324,6 +1324,8 @@
     document.addEventListener('click', e => {
       if (e.target.closest('#dashAllNewsBtn') || e.target.closest('.dash-news-item')) { switchTab('announcements'); return; }
       if (e.target.closest('#editMilestonesBtn')) { openMilestonesModal(); return; }
+      const pv = e.target.closest('.file-preview-btn');
+      if (pv) { openFilePreview(pv.dataset.url, pv.dataset.name); return; }
       const editBtn = e.target.closest('.item-edit-btn');
       if (editBtn) { openItemEditModal(editBtn.dataset.kind, editBtn.dataset.id); return; }
       const delBtn = e.target.closest('.item-del-btn');
@@ -1942,6 +1944,45 @@
           <button type="button" class="item-edit-btn p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-brand-700" data-kind="${kind}" data-id="${escapeHtml(item.id)}" title="${escapeHtml(bi('تعديل', 'עריכה'))}" aria-label="${escapeHtml(bi('تعديل', 'עריכה'))}"><i data-lucide="pencil" class="w-4 h-4 pointer-events-none"></i></button>
           <button type="button" class="item-del-btn p-1.5 rounded-lg text-slate-500 hover:bg-rose-50 hover:text-rose-700" data-kind="${kind}" data-id="${escapeHtml(item.id)}" title="${escapeHtml(bi('حذف', 'מחיקה'))}" aria-label="${escapeHtml(bi('حذف', 'מחיקה'))}"><i data-lucide="trash-2" class="w-4 h-4 pointer-events-none"></i></button>
         </span>`;
+    }
+
+    // ==================== معاينة الملفات ====================
+    function drivePreviewUrl(url) {
+      const u = String(url || '');
+      if (!/drive\.google\.com/.test(u)) return u;
+      const m = u.match(/[?&]id=([A-Za-z0-9_-]+)/) || u.match(/\/d\/([A-Za-z0-9_-]+)/);
+      return m ? `https://drive.google.com/file/d/${m[1]}/preview` : u;
+    }
+    function driveViewUrl(url) {
+      const u = String(url || '');
+      const m = u.match(/[?&]id=([A-Za-z0-9_-]+)/);
+      return /drive\.google\.com/.test(u) && m ? `https://drive.google.com/file/d/${m[1]}/view` : u;
+    }
+    function previewButton(url, name) {
+      if (!url) return '';
+      return `<button type="button" class="file-preview-btn text-xs font-bold text-slate-600 hover:text-brand-800 flex items-center gap-1" data-url="${escapeHtml(url)}" data-name="${escapeHtml(name || '')}">
+          <i data-lucide="eye" class="w-3.5 h-3.5 pointer-events-none"></i><span>${escapeHtml(bi('عرض', 'צפייה'))}</span>
+        </button>`;
+    }
+    function openFilePreview(url, name) {
+      const isBlob = String(url).startsWith('blob:');
+      const external = isBlob ? url : driveViewUrl(url);
+      openModal(`
+        <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <h3 class="text-sm font-bold text-slate-900 truncate ltr-num">${escapeHtml(name || bi('معاينة الملف', 'תצוגה מקדימה'))}</h3>
+          <div class="flex items-center gap-1 shrink-0">
+            <a href="${escapeHtml(external)}" target="_blank" rel="noopener" class="px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-100 flex items-center gap-1"><i data-lucide="external-link" class="w-3.5 h-3.5"></i><span>${escapeHtml(bi('فتح في نافذة', 'פתיחה בחלון'))}</span></a>
+            <a href="${escapeHtml(url)}" download="${escapeHtml(name || '')}" class="px-2.5 py-1.5 rounded-lg text-xs font-bold text-brand-700 hover:bg-brand-50 flex items-center gap-1"><i data-lucide="download" class="w-3.5 h-3.5"></i><span>${escapeHtml(bi('تنزيل', 'הורדה'))}</span></a>
+            <button type="button" class="close-modal-btn p-1.5 rounded-lg hover:bg-slate-100" aria-label="close"><i data-lucide="x" class="w-4 h-4"></i></button>
+          </div>
+        </div>
+        <div class="relative w-full h-[70dvh] rounded-xl overflow-hidden bg-slate-100 border border-slate-200">
+          <div class="absolute inset-0 flex items-center justify-center text-xs text-slate-500">${escapeHtml(bi('جارٍ تحميل المعاينة…', 'טוען תצוגה מקדימה…'))}</div>
+          <iframe src="${escapeHtml(drivePreviewUrl(url))}" title="${escapeHtml(name || '')}" class="relative w-full h-full bg-white" allow="autoplay"></iframe>
+        </div>
+        <p class="text-[11px] text-slate-500">${escapeHtml(bi('إن لم تظهر المعاينة، استخدم «فتح في نافذة» أو «تنزيل».', 'אם התצוגה לא נטענת, השתמשו ב"פתיחה בחלון" או "הורדה".'))}</p>
+      `);
+      document.getElementById('modalContent').style.maxWidth = 'min(1100px, 96vw)';
     }
 
     function isCoordinator() {
@@ -3674,7 +3715,7 @@
             </div>
             <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/70">
               ${url
-                ? `<a href="${url}" download="${escapeHtml(att.name)}" class="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold transition">
+                ? `<button type="button" class="file-preview-btn inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-bold" data-url="${escapeHtml(url)}" data-name="${escapeHtml(att.name)}"><i data-lucide="eye" class="w-3.5 h-3.5 pointer-events-none"></i><span>${escapeHtml(bi('عرض', 'צפייה'))}</span></button><a href="${url}" download="${escapeHtml(att.name)}" class="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold transition">
                     <i data-lucide="download" class="w-3.5 h-3.5"></i>
                     <span>${escapeHtml(bi('تنزيل للمعلمين', 'הורדה למורים'))}</span>
                   </a>`
@@ -4081,10 +4122,10 @@
             </div>
             <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
               ${realUrl
-                ? `<a href="${realUrl}" download="${escapeHtml(b.fileName)}" class="text-xs font-bold text-brand-700 hover:text-brand-900 flex items-center gap-1">
+                ? `<span class="flex items-center gap-3">${previewButton(realUrl, b.fileName)}<a href="${realUrl}" download="${escapeHtml(b.fileName)}" class="text-xs font-bold text-brand-700 hover:text-brand-900 flex items-center gap-1">
                     <i data-lucide="download" class="w-3.5 h-3.5"></i>
                     <span>تنزيل الامتحان</span>
-                  </a>`
+                  </a></span>`
                 : `<button type="button" data-exam-download="${b.id}" class="exam-dl-btn text-xs font-bold text-brand-700 hover:text-brand-900 flex items-center gap-1">
                     <i data-lucide="download" class="w-3.5 h-3.5"></i>
                     <span>تنزيل الامتحان</span>
@@ -4548,10 +4589,10 @@
             </div>
             <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
               ${realUrl
-                ? `<a href="${realUrl}" download="${escapeHtml(b.fileName)}" class="text-xs font-bold text-brand-700 hover:text-brand-900 flex items-center gap-1">
+                ? `<span class="flex items-center gap-3">${previewButton(realUrl, b.fileName)}<a href="${realUrl}" download="${escapeHtml(b.fileName)}" class="text-xs font-bold text-brand-700 hover:text-brand-900 flex items-center gap-1">
                     <i data-lucide="download" class="w-3.5 h-3.5"></i>
                     <span>تنزيل المادة</span>
-                  </a>`
+                  </a></span>`
                 : `<button type="button" data-bank-download="${b.id}" class="bank-dl-btn text-xs font-bold text-brand-700 hover:text-brand-900 flex items-center gap-1">
                     <i data-lucide="download" class="w-3.5 h-3.5"></i>
                     <span>تنزيل المادة</span>
@@ -4611,6 +4652,7 @@
       if (typeof closeMobileSb === 'function') closeMobileSb();
       const backdrop = document.getElementById('modalBackdrop');
       const content = document.getElementById('modalContent');
+      content.style.maxWidth = '';
       content.innerHTML = html;
       backdrop.classList.remove('hidden');
       backdrop.classList.add('flex');
