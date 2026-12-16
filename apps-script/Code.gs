@@ -379,6 +379,11 @@ function getState_(me) {
     if (c === 'users') items = items.filter(isActive_).map(u => publicUser_(u, me));
     if (c === 'directMessages') items = me ? items.filter(m => m.fromId === me.id || m.toId === me.id) : [];
     if (c === 'mobilityRecords' && !me) items = [];   // بيانات طلاب — للمعلمين فقط
+    if (c === 'syllabusProgress') {
+      // הספק חומר: المعلم يرى صفوفه فقط، والمركز يرى الكل، والزائر لا يرى شيئًا
+      if (!me) items = [];
+      else if (me.role !== 'coordinator') items = items.filter(r => String(r.teacherId || '') === me.id);
+    }
     data[c] = items;
   });
   data.settings = all.settings || {};

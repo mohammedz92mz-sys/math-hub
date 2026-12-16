@@ -2733,10 +2733,13 @@
       }
 
       // 2) بطاقة لوحة القيادة: لكل صف آخر أسبوع، مع سجل الأسابيع السابقة
+      //    المعلم يرى صفوفه فقط، والمركز الكل، والزائر لا يرى البطاقة
       const box = document.getElementById('dashHespek');
-      if (box) {
+      if (box && !user) box.innerHTML = '';
+      if (box && user) {
+        const visibleRows = user.role === 'coordinator' ? rows : rows.filter(r => r.teacherId === user.id);
         const groups = {};
-        rows.forEach(r => {
+        visibleRows.forEach(r => {
           const k = r.teacherId + '|' + r.classLabel;
           (groups[k] = groups[k] || []).push(r);
         });
@@ -2769,7 +2772,7 @@
           <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
             <div class="flex items-center gap-2 pb-3 border-b border-slate-100">
               <i data-lucide="book-open-check" class="w-4 h-4 text-brand-700"></i>
-              <h2 class="text-base font-bold text-slate-900">${escapeHtml(bi('הספק חומר — ما تم تعليمه في الصفوف', 'הספק חומר — מה נלמד בכיתות'))}</h2>
+              <h2 class="text-base font-bold text-slate-900">${escapeHtml(user.role === 'coordinator' ? bi('הספק חומר — ما تم تعليمه في الصفوف', 'הספק חומר — מה נלמד בכיתות') : bi('הספק חומר — صفوفي', 'הספק חומר — הכיתות שלי'))}</h2>
             </div>
             ${items ? `<div class="mt-1 divide-y divide-slate-100">${items}</div>` : `<p class="text-xs text-slate-500 mt-3">${escapeHtml(bi('لم يُسجَّل הספק بعد. يسجّله كل معلم أسبوعيًا من «الخطة الأسبوعية».', 'טרם עודכן הספק. כל מורה מעדכן מדי שבוע ב«פריסה שבועית».'))}</p>`}
           </div>`;
