@@ -2269,58 +2269,119 @@
       showToast('تم نسخ ملخص البروتوكول بنجاح ✓');
     }
 
-    function downloadGeneratedProtocolDoc(proto) {
-      const decHtml = proto.decisions.map(d => `<li><strong>[${escapeHtml(d.tag || 'قرار')}]</strong> ${escapeHtml(d.text || d)}</li>`).join('');
-      const docContent = `
-        <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" dir="rtl" lang="ar">
-        <head><meta charset="utf-8"><title>${escapeHtml(proto.title)}</title>
-        <style>body{font-family:Arial,Tahoma,sans-serif;direction:rtl;text-align:right;line-height:1.7;padding:24px;} h1{color:#3D5E86;font-size:20px;} .meta{color:#475569;font-size:13px;margin-bottom:16px;} ol{padding-right:20px;} .tip{background:#F4F7FB;border:1px solid #C9D6E6;padding:12px;margin-top:16px;}</style>
-        </head><body>
-        <h1>بروتوكول جلسة طاقم الرياضيات — ثانوية أورط الهواشلة</h1>
-        <div class="meta"><strong>الأسبوع:</strong> ${escapeHtml(proto.weekLabel)} | <strong>تاريخ الجلسة:</strong> ${escapeHtml(proto.date)} | <strong>الحضور:</strong> ${escapeHtml(proto.attendance)}</div>
-        <h2>${escapeHtml(proto.title)}</h2>
-        <h3>النقاط والقرارات التي ذُكرت في الجلسة:</h3>
-        <ol>${decHtml}</ol>
-        <div class="tip"><strong>فكرة الـ 5 دقائق البيداغوجية:</strong><br/>${escapeHtml(proto.tip)}</div>
-        
-  <!-- Sticky Mobile Bottom Navigation Bar -->
-  <nav id="mobileBottomNav" aria-label="ניווט מהיר בנייד" class="lg:hidden fixed bottom-0 inset-x-0 z-[45] bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-[0_-4px_16px_rgba(15,23,42,0.08)] no-print">
-    <div class="grid grid-cols-5 items-center max-w-lg mx-auto px-1 py-1.5 gap-0.5">
-      <button type="button" data-tab="dashboard" class="mobile-bnav-btn nav-tab flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl text-[10px] font-bold text-slate-500 transition touch-manipulation cursor-pointer">
-        <i data-lucide="layout-dashboard" class="w-4 h-4 pointer-events-none"></i>
-        <span id="bnavDashboard" class="truncate max-w-full">לוח בקרה</span>
-      </button>
-      <button type="button" data-tab="weekly" class="mobile-bnav-btn nav-tab flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl text-[10px] font-bold text-slate-500 transition touch-manipulation cursor-pointer">
-        <i data-lucide="calendar-days" class="w-4 h-4 pointer-events-none"></i>
-        <span id="bnavWeekly" class="truncate max-w-full">לוח שבועי</span>
-      </button>
-      <button type="button" data-tab="exams" class="mobile-bnav-btn nav-tab flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl text-[10px] font-bold text-slate-500 transition touch-manipulation cursor-pointer">
-        <i data-lucide="file-check-2" class="w-4 h-4 pointer-events-none"></i>
-        <span id="bnavExams" class="truncate max-w-full">מבחנים</span>
-      </button>
-      <button type="button" data-tab="announcements" class="mobile-bnav-btn nav-tab flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl text-[10px] font-bold text-slate-500 transition touch-manipulation cursor-pointer relative">
-        <i data-lucide="megaphone" class="w-4 h-4 pointer-events-none"></i>
-        <span id="bnavAnnouncements" class="truncate max-w-full">מודעות</span>
-      </button>
-      <button type="button" id="bottomNavMenuBtn" class="mobile-bnav-btn flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl text-[10px] font-bold text-slate-600 transition touch-manipulation cursor-pointer">
-        <i data-lucide="menu" class="w-4 h-4 pointer-events-none"></i>
-        <span id="bnavMore" class="truncate max-w-full">עוד...</span>
-      </button>
-    </div>
-  </nav>
+    // ==================== ملف Word حقيقي (.docx) يُبنى داخل المتصفح ====================
+    const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    const CRC_TABLE = (() => {
+      const t = new Uint32Array(256);
+      for (let n = 0; n < 256; n++) {
+        let c = n;
+        for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+        t[n] = c >>> 0;
+      }
+      return t;
+    })();
 
-</body></html>
-      `;
-      const blob = new Blob(['\ufeff', docContent], { type: 'application/msword;charset=utf-8' });
+    function crc32(u8) {
+      let c = 0xFFFFFFFF;
+      for (let i = 0; i < u8.length; i++) c = CRC_TABLE[(c ^ u8[i]) & 0xFF] ^ (c >>> 8);
+      return (c ^ 0xFFFFFFFF) >>> 0;
+    }
+
+    // ملف مضغوط بسيط (بلا ضغط) يكفي لبناء ملف Word
+    function zipStore(files) {
+      const enc = new TextEncoder();
+      const parts = [];
+      const central = [];
+      let offset = 0;
+      files.forEach(f => {
+        const name = enc.encode(f.name);
+        const data = typeof f.data === 'string' ? enc.encode(f.data) : f.data;
+        const crc = crc32(data);
+        const lh = new DataView(new ArrayBuffer(30));
+        lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true);
+        lh.setUint16(8, 0, true); lh.setUint16(10, 0, true); lh.setUint16(12, 0x21, true);
+        lh.setUint32(14, crc, true); lh.setUint32(18, data.length, true); lh.setUint32(22, data.length, true);
+        lh.setUint16(26, name.length, true); lh.setUint16(28, 0, true);
+        parts.push(new Uint8Array(lh.buffer), name, data);
+        const ch = new DataView(new ArrayBuffer(46));
+        ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true);
+        ch.setUint16(8, 0x0800, true); ch.setUint16(10, 0, true); ch.setUint16(12, 0, true); ch.setUint16(14, 0x21, true);
+        ch.setUint32(16, crc, true); ch.setUint32(20, data.length, true); ch.setUint32(24, data.length, true);
+        ch.setUint16(28, name.length, true); ch.setUint32(42, offset, true);
+        central.push(new Uint8Array(ch.buffer), name);
+        offset += 30 + name.length + data.length;
+      });
+      const cdSize = central.reduce((n, x) => n + x.length, 0);
+      const end = new DataView(new ArrayBuffer(22));
+      end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+      end.setUint32(12, cdSize, true); end.setUint32(16, offset, true);
+      return new Blob([...parts, ...central, new Uint8Array(end.buffer)], { type: DOCX_MIME });
+    }
+
+    function xmlEsc(v) {
+      return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    // فقرة عربية من اليمين لليسار
+    function docxPara(text, o = {}) {
+      const size = (o.size || 12) * 2;
+      const rPr = `<w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>${o.bold ? '<w:b/><w:bCs/>' : ''}${o.color ? `<w:color w:val="${o.color}"/>` : ''}<w:sz w:val="${size}"/><w:szCs w:val="${size}"/><w:rtl/></w:rPr>`;
+      const pPr = `<w:pPr><w:bidi/>${o.center ? '<w:jc w:val="center"/>' : ''}${o.shade ? `<w:pBdr><w:top w:val="single" w:sz="4" w:space="4" w:color="C9D6E6"/><w:left w:val="single" w:sz="4" w:space="4" w:color="C9D6E6"/><w:bottom w:val="single" w:sz="4" w:space="4" w:color="C9D6E6"/><w:right w:val="single" w:sz="4" w:space="4" w:color="C9D6E6"/></w:pBdr><w:shd w:val="clear" w:color="auto" w:fill="${o.shade}"/>` : ''}<w:spacing w:before="${o.before || 0}" w:after="${o.after == null ? 120 : o.after}" w:line="300" w:lineRule="auto"/></w:pPr>`;
+      const runs = String(text).split('\n').map((line, i) => `${i ? '<w:r><w:br/></w:r>' : ''}<w:r>${rPr}<w:t xml:space="preserve">${xmlEsc(line)}</w:t></w:r>`).join('');
+      return `<w:p>${pPr}${runs}</w:p>`;
+    }
+
+    function buildProtocolDocx(proto) {
+      const decisions = (proto.decisions || []).map((d, i) => {
+        const text = typeof d === 'string' ? d : (d.text || '');
+        const tag = typeof d === 'string' ? '' : (d.tag || '');
+        return docxPara(`${i + 1}. ${tag ? '[' + tag + '] ' : ''}${text}`, { after: 80 });
+      }).join('');
+      const body = [
+        docxPara('ثانوية أورط الهواشلة الشاملة • رمز المؤسسة 648279', { center: true, size: 10, color: '475569', after: 0 }),
+        docxPara('תיכון מקיף אורט אלהואשלה • סמל מוסד 648279', { center: true, size: 10, color: '475569', after: 240 }),
+        docxPara('بروتوكول جلسة طاقم الرياضيات', { center: true, bold: true, size: 18, color: '2B435F', after: 240 }),
+        docxPara(proto.title || '', { bold: true, size: 14, color: '3D5E86', after: 160 }),
+        docxPara(`الأسبوع: ${proto.weekLabel || '—'}`, { size: 11, after: 40 }),
+        docxPara(`تاريخ الجلسة: ${proto.date || '—'}`, { size: 11, after: 40 }),
+        docxPara(`الحضور: ${proto.attendance || '—'}`, { size: 11, after: 240 }),
+        docxPara('النقاط والقرارات التي ذُكرت في الجلسة:', { bold: true, size: 13, color: '2B435F', after: 120 }),
+        decisions || docxPara('—'),
+        proto.tip ? docxPara(`فكرة الـ 5 دقائق البيداغوجية:\n${proto.tip}`, { shade: 'F4F7FB', before: 240, after: 240 }) : '',
+        docxPara('توقيع مركز الطاقم: ____________________          التاريخ: ____________', { before: 480, size: 11 })
+      ].join('');
+      const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="567" w:footer="567" w:gutter="0"/><w:bidi/></w:sectPr></w:body></w:document>`;
+      return zipStore([
+        { name: '[Content_Types].xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>' },
+        { name: '_rels/.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>' },
+        { name: 'word/_rels/document.xml.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>' },
+        { name: 'word/document.xml', data: doc }
+      ]);
+    }
+
+    function protocolFileName(proto) {
+      return `بروتوكول_${String(proto.date || proto.weekId || 'جلسة').replace(/[\\/:*?"<>|]/g, '-')}.docx`;
+    }
+
+    function downloadGeneratedProtocolDoc(proto) {
+      const blob = buildProtocolDocx(proto);
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `بروتوكول_${proto.weekId || 'جلسة'}.doc`;
+      a.download = protocolFileName(proto);
       document.body.appendChild(a);
       a.click();
       a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      showToast('جارٍ تنزيل ملف البروتوكول بصيغة Word (.doc) ✓');
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      showToast(bi('جارٍ تنزيل البروتوكول كملف Word ✓', 'הפרוטוקול יורד כקובץ Word ✓'));
+    }
+
+    // إرسال ملخص البروتوكول إلى واتساب مباشرة (مع نسخه احتياطيًا)
+    function shareProtocolToWhatsApp(msg) {
+      try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(msg).catch(() => {}); } catch (e) {}
+      const w = window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank');
+      if (!w) location.href = 'https://wa.me/?text=' + encodeURIComponent(msg);
     }
 
     // لا ننشئ ملفات وهمية: إن لم يكن هناك ملف مرفوع نخبر المستخدم بذلك
@@ -6414,7 +6475,7 @@
         if (proto) {
           const lines = proto.decisions.map((d, i) => `${i + 1}. ${typeof d === 'string' ? d : d.text}`).join('\n');
           const msg = `*ملخص جلسة طاقم الرياضيات — أورط الهواشلة*\n${proto.weekLabel}\n*${proto.title}*\n\n*أهم القرارات:*\n${lines}\n\n*فكرة الـ 5 دقائق:* ${proto.tip}`;
-          copyTextFallback(msg);
+          shareProtocolToWhatsApp(msg);
         }
         return;
       }
