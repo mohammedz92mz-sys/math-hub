@@ -64,6 +64,8 @@
     }
     @media print {
       .no-print { display: none !important; }
+      body.printing-proto > *:not(#protoPrintSheet) { display: none !important; }
+      body.printing-proto #protoPrintSheet { display: block !important; }
       body { background: #FFFFFF; }
       .whiteboard-surface { background-image: none; border: 1px solid #CBD5E1; box-shadow: none; }
     }
@@ -209,6 +211,7 @@
     .overflow-x-auto, #appSidebar, #modalContent {
       -webkit-overflow-scrolling: touch;
     }
+    #protoPrintSheet { display: none; }
     #mobileBottomNav {
       padding-bottom: env(safe-area-inset-bottom, 0px);
     }
@@ -2391,56 +2394,187 @@
       return `<w:p>${pPr}${runs}</w:p>`;
     }
 
-    function buildProtocolDocx(proto) {
-      const decisions = (proto.decisions || []).map((d, i) => {
+    // شعار المدرسة لملفات البروتوكول (يُحمَّل مرة واحدة)
+    let logoCache = null;
+    async function getLogoAsset() {
+      if (logoCache) return logoCache;
+      try {
+        const res = await fetch('logo.png', { cache: 'force-cache' });
+        if (!res.ok) throw new Error('logo');
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        let bin = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+        logoCache = { bytes, dataUrl: 'data:image/png;base64,' + btoa(bin) };
+      } catch (e) {
+        logoCache = { bytes: null, dataUrl: '' };
+      }
+      return logoCache;
+    }
+
+    function protocolDecisionLines(proto) {
+      return (proto.decisions || []).map((d, i) => {
         const text = typeof d === 'string' ? d : (d.text || '');
         const tag = typeof d === 'string' ? '' : (d.tag || '');
-        return docxPara(`${i + 1}. ${tag ? '[' + tag + '] ' : ''}${text}`, { after: 80 });
-      }).join('');
+        return `${i + 1}. ${tag ? '[' + tag + '] ' : ''}${text}`;
+      });
+    }
+
+    async function buildProtocolDocx(proto) {
+      const logo = await getLogoAsset();
+      const att = protocolAttendanceNames(proto);
+      const EMU = 900000;   // نحو 2.5 سم
+      const logoPara = logo.bytes ? `<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="120"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${EMU}" cy="${EMU}"/><wp:docPr id="1" name="logo"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="1" name="logo.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdLogo"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${EMU}" cy="${EMU}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>` : '';
+      const decisions = protocolDecisionLines(proto).map(t => docxPara(t, { after: 80 })).join('');
       const body = [
+        logoPara,
         docxPara('ثانوية أورط الهواشلة الشاملة • رمز المؤسسة 648279', { center: true, size: 10, color: '475569', after: 0 }),
         docxPara('תיכון מקיף אורט אלהואשלה • סמל מוסד 648279', { center: true, size: 10, color: '475569', after: 240 }),
         docxPara('بروتوكول جلسة طاقم الرياضيات', { center: true, bold: true, size: 18, color: '2B435F', after: 240 }),
         docxPara(proto.title || '', { bold: true, size: 14, color: '3D5E86', after: 160 }),
         docxPara(`الأسبوع: ${proto.weekLabel || '—'}`, { size: 11, after: 40 }),
         docxPara(`تاريخ الجلسة: ${proto.date || '—'}`, { size: 11, after: 40 }),
-        ...(() => {
-          const att = protocolAttendanceNames(proto);
-          return [
-            docxPara(`الحاضرون (${att.present.length}): ${att.present.join('، ') || '—'}`, { size: 11, after: 40 }),
-            docxPara(`الغائبون (${att.absent.length}): ${att.absent.join('، ') || 'لا يوجد'}`, { size: 11, after: 240 })
-          ];
-        })(),
+        docxPara(`الحاضرون (${att.present.length}): ${att.present.join('، ') || '—'}`, { size: 11, after: 40 }),
+        docxPara(`الغائبون (${att.absent.length}): ${att.absent.join('، ') || 'لا يوجد'}`, { size: 11, after: 240 }),
         docxPara('النقاط والقرارات التي ذُكرت في الجلسة:', { bold: true, size: 13, color: '2B435F', after: 120 }),
         decisions || docxPara('—'),
         proto.tip ? docxPara(`فكرة الـ 5 دقائق البيداغوجية:\n${proto.tip}`, { shade: 'F4F7FB', before: 240, after: 240 }) : '',
         docxPara('توقيع مركز الطاقم: ____________________          التاريخ: ____________', { before: 480, size: 11 })
       ].join('');
       const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="567" w:footer="567" w:gutter="0"/><w:bidi/></w:sectPr></w:body></w:document>`;
-      return zipStore([
-        { name: '[Content_Types].xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>' },
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>${body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="567" w:footer="567" w:gutter="0"/><w:bidi/></w:sectPr></w:body></w:document>`;
+      const files = [
+        { name: '[Content_Types].xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>' },
         { name: '_rels/.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>' },
-        { name: 'word/_rels/document.xml.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>' },
+        { name: 'word/_rels/document.xml.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + (logo.bytes ? '<Relationship Id="rIdLogo" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/logo.png"/>' : '') + '</Relationships>' },
         { name: 'word/document.xml', data: doc }
-      ]);
+      ];
+      if (logo.bytes) files.push({ name: 'word/media/logo.png', data: logo.bytes });
+      return zipStore(files);
     }
 
-    function protocolFileName(proto) {
-      return `بروتوكول_${String(proto.date || proto.weekId || 'جلسة').replace(/[\\/:*?"<>|]/g, '-')}.docx`;
+    function protocolFileName(proto, ext = 'docx') {
+      return `بروتوكول_${String(proto.date || proto.weekId || 'جلسة').replace(/[\\/:*?"<>|]/g, '-')}.${ext}`;
     }
 
-    function downloadGeneratedProtocolDoc(proto) {
-      const blob = buildProtocolDocx(proto);
+    function saveBlobAs(blob, name) {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = protocolFileName(proto);
+      a.download = name;
       document.body.appendChild(a);
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 4000);
+    }
+
+    async function downloadGeneratedProtocolDoc(proto) {
+      const blob = await buildProtocolDocx(proto);
+      saveBlobAs(blob, protocolFileName(proto, 'docx'));
       showToast(bi('جارٍ تنزيل البروتوكول كملف Word ✓', 'הפרוטוקול יורד כקובץ Word ✓'));
+    }
+
+    // صفحة البروتوكول الرسمية (للطباعة ولملف PDF) — بنفس محتوى ملف Word
+    function protocolSheetHtml(proto, logoUrl, fixedWidth) {
+      const att = protocolAttendanceNames(proto);
+      const dec = protocolDecisionLines(proto);
+      const row = (k, v) => `<div style="margin:3px 0"><b>${escapeHtml(k)}:</b> ${escapeHtml(v)}</div>`;
+      return `
+        <div dir="rtl" lang="ar" style="font-family:'Noto Sans Arabic','Heebo',sans-serif;color:#1f2a37;font-size:13px;line-height:1.7;background:#fff;padding:28px 34px;width:${fixedWidth ? fixedWidth + 'px' : '100%'};box-sizing:border-box">
+          <div style="text-align:center;border-bottom:2px solid #2B435F;padding-bottom:10px;margin-bottom:16px">
+            ${logoUrl ? `<img src="${escapeHtml(logoUrl)}" alt="" style="width:86px;height:86px;object-fit:contain;display:block;margin:0 auto 6px">` : ''}
+            <div style="font-size:12px;color:#475569">ثانوية أورط الهواشلة الشاملة • رمز المؤسسة 648279</div>
+            <div style="font-size:12px;color:#475569;font-family:'Heebo','Noto Sans Arabic',sans-serif">תיכון מקיף אורט אלהואשלה • סמל מוסד 648279</div>
+            <div style="font-size:21px;font-weight:800;color:#2B435F;margin-top:8px">بروتوكول جلسة طاقم الرياضيات</div>
+          </div>
+          <div style="font-size:16px;font-weight:700;color:#3D5E86;margin-bottom:8px">${escapeHtml(proto.title || '')}</div>
+          ${row('الأسبوع', proto.weekLabel || '—')}
+          ${row('تاريخ الجلسة', proto.date || '—')}
+          ${row(`الحاضرون (${att.present.length})`, att.present.join('، ') || '—')}
+          ${row(`الغائبون (${att.absent.length})`, att.absent.join('، ') || 'لا يوجد')}
+          <div style="font-size:15px;font-weight:800;color:#2B435F;margin:16px 0 6px">النقاط والقرارات التي ذُكرت في الجلسة:</div>
+          ${dec.length ? dec.map(t => `<div style="margin:4px 0">${escapeHtml(t)}</div>`).join('') : '<div>—</div>'}
+          ${proto.tip ? `<div style="background:#F4F7FB;border:1px solid #C9D6E6;border-radius:6px;padding:10px 12px;margin-top:16px"><b>فكرة الـ 5 دقائق البيداغوجية:</b><br>${escapeHtml(proto.tip)}</div>` : ''}
+          <div style="margin-top:40px;display:flex;justify-content:space-between;gap:20px">
+            <span>توقيع مركز الطاقم: ____________________</span><span>التاريخ: ____________</span>
+          </div>
+        </div>`;
+    }
+
+    async function printProtocol(proto) {
+      const logo = await getLogoAsset();
+      let sheet = document.getElementById('protoPrintSheet');
+      if (!sheet) {
+        sheet = document.createElement('div');
+        sheet.id = 'protoPrintSheet';
+        document.body.appendChild(sheet);
+      }
+      sheet.innerHTML = protocolSheetHtml(proto, logo.dataUrl);
+      document.body.classList.add('printing-proto');
+      const done = () => { document.body.classList.remove('printing-proto'); window.removeEventListener('afterprint', done); };
+      window.addEventListener('afterprint', done);
+      const img = sheet.querySelector('img');
+      if (img && !img.complete) await new Promise(r => { img.onload = img.onerror = r; });
+      window.print();
+    }
+
+    function loadScriptOnce(src) {
+      return new Promise((resolve, reject) => {
+        if (document.querySelector(`script[data-src="${src}"]`)) return resolve();
+        const sc = document.createElement('script');
+        sc.src = src;
+        sc.dataset.src = src;
+        sc.onload = resolve;
+        sc.onerror = reject;
+        document.head.appendChild(sc);
+      });
+    }
+
+    // نرسم الصفحة بمحرّك المتصفح نفسه (يكتب العربية صحيحة) ثم نحوّل الصورة إلى PDF
+    async function renderSheetToCanvas(html, width) {
+      const holder = document.createElement('div');
+      holder.style.cssText = `position:absolute;top:0;left:0;width:${width}px;visibility:hidden;pointer-events:none`;
+      holder.innerHTML = html;
+      document.body.appendChild(holder);
+      const node = holder.firstElementChild;
+      const height = Math.ceil(node.getBoundingClientRect().height) + 4;
+      const xhtml = new XMLSerializer().serializeToString(node);
+      holder.remove();
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><foreignObject x="0" y="0" width="${width}" height="${height}">${xhtml}</foreignObject></svg>`;
+      const img = new Image();
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+      await new Promise((res, rej) => { img.onload = res; img.onerror = rej; });
+      const scale = 2;
+      const canvas = document.createElement('canvas');
+      canvas.width = width * scale;
+      canvas.height = height * scale;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.scale(scale, scale);
+      ctx.drawImage(img, 0, 0);
+      canvas.toDataURL('image/jpeg', 0.1);   // يرمي خطأ إن منع المتصفح القراءة (مثل Safari)
+      return canvas;
+    }
+
+    async function downloadProtocolPdf(proto) {
+      showToast(bi('جارٍ تجهيز ملف PDF…', 'מכין קובץ PDF…'), 'slate');
+      try {
+        if (!window.html2pdf) await loadScriptOnce('vendor/html2pdf.bundle.min.js');
+        const logo = await getLogoAsset();
+        if (document.fonts && document.fonts.ready) await document.fonts.ready;
+        const canvas = await renderSheetToCanvas(protocolSheetHtml(proto, logo.dataUrl, 794), 794);
+        await window.html2pdf().set({
+          margin: [8, 8, 8, 8],
+          filename: protocolFileName(proto, 'pdf'),
+          image: { type: 'jpeg', quality: 0.95 },
+          jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+        }).from(canvas, 'canvas').save();
+        showToast(bi('تم تنزيل البروتوكول كملف PDF ✓', 'הפרוטוקול ירד כקובץ PDF ✓'));
+      } catch (e) {
+        // بعض المتصفحات (مثل Safari في الآيفون) تمنع هذه الطريقة: نفتح نافذة الطباعة ليُحفظ PDF منها
+        showToast(bi('في نافذة الطباعة اختر «حفظ كـ PDF»', 'בחלון ההדפסה בחרו «שמירה כ-PDF»'), 'amber');
+        printProtocol(proto);
+      }
     }
 
     // إرسال ملخص البروتوكول إلى واتساب مباشرة (مع نسخه احتياطيًا)
@@ -4165,7 +4299,11 @@
                     <i data-lucide="download" class="w-3.5 h-3.5"></i>
                     <span>Word</span>
                   </button>
-                  <button type="button" class="print-proto-btn p-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/20 transition" title="طباعة">
+                  <button type="button" data-pdf-proto="${escapeHtml(proto.weekId)}" class="pdf-proto-btn px-2.5 py-1.5 rounded-lg bg-white text-brand-900 hover:bg-brand-50 text-xs font-bold flex items-center gap-1">
+                    <i data-lucide="file-text" class="w-3.5 h-3.5 pointer-events-none"></i>
+                    <span>PDF</span>
+                  </button>
+                  <button type="button" data-print-proto="${escapeHtml(proto.weekId)}" class="print-proto-btn p-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/20 transition" title="طباعة">
                     <i data-lucide="printer" class="w-4 h-4"></i>
                   </button>
                 ` : ''}
@@ -7075,8 +7213,18 @@
         return;
       }
 
-      if (e.target.closest('.print-proto-btn')) {
-        window.print();
+      const printProtoBtn = e.target.closest('.print-proto-btn');
+      if (printProtoBtn) {
+        const proto = getProtocolForWeek(printProtoBtn.dataset.printProto);
+        if (proto) printProtocol(proto); else window.print();
+        return;
+      }
+
+      const pdfProtoBtn = e.target.closest('.pdf-proto-btn');
+      if (pdfProtoBtn) {
+        const proto = getProtocolForWeek(pdfProtoBtn.dataset.pdfProto);
+        if (proto) downloadProtocolPdf(proto);
+        return;
       }
     });
 
