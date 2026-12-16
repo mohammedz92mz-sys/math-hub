@@ -4592,6 +4592,18 @@
       root.innerHTML = `
         ${subSwitcherHtml}
 
+        ${isCoordinator() || !bagrutList.length ? `
+        <div class="bg-white rounded-xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
+          <p class="text-xs text-slate-600">${escapeHtml(bagrutList.length
+            ? bi('لإضافة نموذج بجروت جديد إلى المتابعة:', 'להוספת שאלון בגרות חדש למעקב:')
+            : bi('لم تُضف نماذج بجروت للمتابعة بعد.', 'טרם נוספו שאלוני בגרות למעקב.'))}</p>
+          ${isCoordinator() ? `
+          <button type="button" id="addBagrutModelBtn" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-brand-700 text-white hover:bg-brand-800 text-xs font-bold">
+            <i data-lucide="plus" class="w-3.5 h-3.5 pointer-events-none"></i>
+            <span>${escapeHtml(bi('إضافة نموذج', 'הוספת שאלון'))}</span>
+          </button>` : ''}
+        </div>` : ''}
+
         <!-- Executive Bagrut KPIs -->
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
@@ -4612,7 +4624,7 @@
           <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
             <div class="text-xs font-bold text-slate-500">${escapeHtml(bi('إجمالي طلاب البجروت (11–12)', 'סה"כ תלמידי בגרות (י"א–י"ב)'))}</div>
             <div class="text-2xl font-extrabold text-slate-900 mt-1 ltr-num">${totalBagrutStudents}</div>
-            <div class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(bi('موزعون على 6 نماذج بجروت', 'פרוסים על פני 6 שאלוני בגרות'))}</div>
+            <div class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(bi(`موزعون على ${bagrutList.length} نماذج بجروت`, `פרוסים על פני ${bagrutList.length} שאלוני בגרות`))}</div>
           </div>
         </div>
 
@@ -4692,6 +4704,101 @@
           </div>
         </div>
       `;
+    }
+
+    // إضافة نموذج بجروت للمتابعة (للمركز)
+    const BAGRUT_MODELS = { '11': { '3': '35371', '4': '35471', '5': '35571' }, '12': { '3': '35372', '4': '35472', '5': '35572' } };
+
+    function openAddBagrutModal() {
+      if (!isCoordinator()) return;
+      const teacherOpts = state.users.filter(u => u.active !== false && u.active !== 'false')
+        .map(u => `<option value="${escapeHtml(u.id)}">${escapeHtml(u.name)}</option>`).join('');
+      openModal(`
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+          <h3 class="text-base font-bold text-slate-900">${escapeHtml(bi('إضافة نموذج بجروت للمتابعة', 'הוספת שאלון בגרות למעקב'))}</h3>
+          <button type="button" class="close-modal-btn text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
+        <form id="bagrutAddForm" class="space-y-3 pt-3">
+          <div class="grid grid-cols-3 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">${escapeHtml(bi('الطبقة', 'שכבה'))}</label>
+              <select id="bgaGrade" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"><option value="12">${escapeHtml(bi('ثاني عشر', 'י"ב'))}</option><option value="11">${escapeHtml(bi('حادي عشر', 'י"א'))}</option></select>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">${escapeHtml(bi('الوحدات', 'יח"ל'))}</label>
+              <select id="bgaUnits" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"><option value="5">5</option><option value="4" selected>4</option><option value="3">3</option></select>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">${escapeHtml(bi('النموذج', 'שאלון'))}</label>
+              <input id="bgaModel" type="text" required value="35472" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm ltr-num text-right" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">${escapeHtml(bi('المعلم', 'מורה'))}</label>
+              <select id="bgaTeacher" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">${teacherOpts}</select>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">${escapeHtml(bi('عدد الطلاب', 'מספר תלמידים'))}</label>
+              <input id="bgaStudents" type="number" min="0" value="0" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm ltr-num text-right" />
+            </div>
+          </div>
+          <div class="grid grid-cols-3 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">${escapeHtml(bi('إنهاء الميكود %', 'כיסוי מיקוד %'))}</label>
+              <input id="bgaSyl" type="number" min="0" max="100" value="0" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm ltr-num text-right" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">${escapeHtml(bi('معدل الواقي', 'ממוצע מגן'))}</label>
+              <input id="bgaMagen" type="number" min="0" max="100" value="0" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm ltr-num text-right" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-600 mb-1">${escapeHtml(bi('توقع البجروت', 'צפי בגרות'))}</label>
+              <input id="bgaExp" type="number" min="0" max="100" value="0" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm ltr-num text-right" />
+            </div>
+          </div>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" class="close-modal-btn px-4 py-2 rounded-lg text-xs font-bold bg-slate-100 text-slate-700">${escapeHtml(bi('إلغاء', 'ביטול'))}</button>
+            <button type="submit" class="px-4 py-2 rounded-lg text-xs font-bold bg-brand-700 text-white hover:bg-brand-800">${escapeHtml(bi('إضافة', 'הוספה'))}</button>
+          </div>
+        </form>
+      `);
+      const syncModel = () => {
+        const g = document.getElementById('bgaGrade').value;
+        const u = document.getElementById('bgaUnits').value;
+        document.getElementById('bgaModel').value = (BAGRUT_MODELS[g] || {})[u] || '';
+      };
+      document.getElementById('bgaGrade').addEventListener('change', syncModel);
+      document.getElementById('bgaUnits').addEventListener('change', syncModel);
+      document.getElementById('bagrutAddForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const num = (id, max) => Math.min(max, Math.max(0, Number(document.getElementById(id).value) || 0));
+        const units = document.getElementById('bgaUnits').value;
+        const tUser = state.users.find(u => u.id === document.getElementById('bgaTeacher').value);
+        state.bagrutReadiness = state.bagrutReadiness || [];
+        state.bagrutReadiness.push({
+          id: 'bg-' + Date.now(),
+          grade: document.getElementById('bgaGrade').value,
+          unitsAr: `${units} وحدات`,
+          unitsHe: `${units} יח"ל`,
+          model: document.getElementById('bgaModel').value.trim(),
+          students: num('bgaStudents', 999),
+          syllabusPct: num('bgaSyl', 100),
+          matkonetStatus: 'pending',
+          magenAvg: num('bgaMagen', 100),
+          expectedBagrut: num('bgaExp', 100),
+          teacherId: tUser ? tUser.id : '',
+          teacherAr: tUser ? tUser.name : '',
+          teacherHe: tUser ? tUser.name : '',
+          ...ownerStamp()
+        });
+        saveState();
+        closeModal();
+        renderRadarSection();
+        if (window.lucide) lucide.createIcons();
+        applyFullDOMLanguagePass(document.body);
+        showToast(bi('تمت إضافة النموذج للمتابعة ✓', 'השאלון נוסף למעקב ✓'));
+      });
     }
 
     function openEditBagrutModal(id) {
@@ -6197,6 +6304,11 @@
           if (window.lucide) lucide.createIcons();
           applyFullDOMLanguagePass(document.body);
         }
+        return;
+      }
+
+      if (e.target.closest('#addBagrutModelBtn')) {
+        openAddBagrutModal();
         return;
       }
 
