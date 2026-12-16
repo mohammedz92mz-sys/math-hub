@@ -389,6 +389,23 @@ function getState_(me) {
 
 // ==================== الحفظ والصلاحيات ====================
 
+// معرّفات ومفاتيح لا يحتاج أي منها الرموز < > " ' ` & — رفضها يمنع حقن الكود في الصفحة
+const KEY_FIELDS = ['id', 'weekId', 'monthKey', 'week', 'fromId', 'toId', 'ownerId', 'teacherId', 'uploaderId', 'grade'];
+const NUM_FIELDS = ['syllabusPct', 'magenAvg', 'expectedBagrut', 'students', 'avg', 'passPct', 'needHelpCount', 'pct'];
+const MAX_ITEM_CHARS = 60000;
+
+function unsafeKey_(v) {
+  return /[<>"'`&]/.test(String(v));
+}
+
+function validItem_(item) {
+  if (!item || typeof item !== 'object') return false;
+  if (KEY_FIELDS.some(k => k in item && item[k] !== null && item[k] !== undefined && unsafeKey_(item[k]))) return false;
+  if (Array.isArray(item.attachments) && item.attachments.some(a => a && unsafeKey_(a.id))) return false;
+  if (JSON.stringify(item).length > MAX_ITEM_CHARS) return false;   // حماية الملف من نصوص ضخمة
+  return true;
+}
+
 function clean_(item) {
   const o = {};
   Object.keys(item || {}).forEach(k => {
@@ -612,6 +629,13 @@ function sync_(me, req) {
     (ch.upsert || []).forEach(raw => {
       if (!raw || raw.id === undefined || raw.id === null) return;
       const id = String(raw.id);
+      if (!validItem_(raw)) {
+        errors.push(c + ':' + id);
+        return;
+      }
+      NUM_FIELDS.forEach(k => {
+        if (k in raw && raw[k] !== '' && raw[k] !== null) raw[k] = Number(raw[k]) || 0;
+      });
       const idx = rows.findIndex(r => r.id === id);
       const cur = idx >= 0 ? rows[idx] : null;
       const next = applyRule_(c, me, isC, cur, raw);
@@ -647,6 +671,15 @@ function sync_(me, req) {
       return;
     }
     let value = settings[k];
+    if (k === 'weeklyPlans') {
+      // نرفض الأسابيع والخطط ذات المعرّفات غير السليمة
+      const safe = {};
+      Object.keys(value || {}).forEach(w => {
+        if (unsafeKey_(w) || !Array.isArray(value[w])) return;
+        safe[w] = value[w].filter(validItem_);
+      });
+      value = safe;
+    }
     if (k === 'weeklyPlans' && !isC) value = mergeWeeklyPlans_(readSettings_()[k], value, me);
     if (DICT_SETTINGS.indexOf(k) >= 0) {
       const cur = readSettings_()[k];

@@ -2292,11 +2292,12 @@
     }
 
     function escapeHtml(str) {
-      return String(str || '')
+      return String(str === null || str === undefined ? '' : str)
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
     }
 
     function formatBytes(bytes) {
@@ -2885,8 +2886,8 @@
               <div class="mt-2.5 flex items-center justify-between text-[11px]">
                 <span class="font-semibold text-brand-800">${bi('من:', 'מאת:')} ${escapeHtml(m.fromName)}</span>
                 <div class="flex items-center gap-2">
-                  ${!m.read ? `<button type="button" data-read-msg="${m.id}" class="mark-msg-read-btn font-bold text-brand-700 hover:underline">${bi('تعليم كمقروءة ✓', 'סימון כנקרא ✓')}</button>` : `<span class="text-slate-400">${bi('مقروءة', 'נקרא')}</span>`}
-                  <button type="button" data-reply-to="${m.fromId}" data-reply-subj="${escapeHtml(m.subject)}" class="reply-msg-btn font-bold px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-700 hover:bg-brand-700 hover:text-white transition">رد سريع</button>
+                  ${!m.read ? `<button type="button" data-read-msg="${escapeHtml(m.id)}" class="mark-msg-read-btn font-bold text-brand-700 hover:underline">${bi('تعليم كمقروءة ✓', 'סימון כנקרא ✓')}</button>` : `<span class="text-slate-400">${bi('مقروءة', 'נקרא')}</span>`}
+                  <button type="button" data-reply-to="${escapeHtml(m.fromId)}" data-reply-subj="${escapeHtml(m.subject)}" class="reply-msg-btn font-bold px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-700 hover:bg-brand-700 hover:text-white transition">رد سريع</button>
                 </div>
               </div>
             </div>
@@ -2913,7 +2914,7 @@
             <button type="button" id="personalAddTaskBtn" class="text-xs font-semibold text-brand-700 hover:underline">${bi('+ مهمة شخصية', '+ משימה אישית')}</button>
           </div>
           ${myTasks.length ? myTasks.map(t => `
-            <div data-task-id="${t.id}" class="task-row cursor-pointer flex items-center justify-between gap-2 p-3 rounded-xl border transition ${t.done ? 'bg-slate-50 border-slate-100 opacity-70' : 'bg-white border-slate-200 hover:border-brand-400'}">
+            <div data-task-id="${escapeHtml(t.id)}" class="task-row cursor-pointer flex items-center justify-between gap-2 p-3 rounded-xl border transition ${t.done ? 'bg-slate-50 border-slate-100 opacity-70' : 'bg-white border-slate-200 hover:border-brand-400'}">
               <div class="flex items-center gap-2.5">
                 <div class="w-4 h-4 rounded border flex items-center justify-center shrink-0 ${t.done ? 'bg-brand-600 border-brand-600 text-white' : 'border-slate-300'}">
                   ${t.done ? '<i data-lucide="check" class="w-3 h-3"></i>' : ''}
@@ -2979,7 +2980,7 @@
                           </span>
                         </td>
                         <td class="py-2.5 px-2.5">
-                          ${u.id !== user.id ? `<button type="button" data-reply-to="${u.id}" data-reply-subj="متابعة أسبوعية" class="reply-msg-btn text-brand-700 font-bold hover:underline">مراسلة</button>` : '<span class="text-slate-400">أنت</span>'}
+                          ${u.id !== user.id ? `<button type="button" data-reply-to="${escapeHtml(u.id)}" data-reply-subj="متابعة أسبوعية" class="reply-msg-btn text-brand-700 font-bold hover:underline">مراسلة</button>` : '<span class="text-slate-400">أنت</span>'}
                         </td>
                       </tr>
                     `;
@@ -3003,7 +3004,7 @@
                   <div class="text-xs font-bold text-slate-900">${escapeHtml(b.title)}</div>
                   <div class="text-[11px] text-slate-600 mt-0.5">بواسطة: ${escapeHtml(b.uploaderName || 'معلم')} • صف ${escapeHtml(b.grade)} (${escapeHtml(b.unit)})</div>
                 </div>
-                <button type="button" data-bank-approve="${b.id}" class="bank-approve-btn text-xs font-bold px-3 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition">
+                <button type="button" data-bank-approve="${escapeHtml(b.id)}" class="bank-approve-btn text-xs font-bold px-3 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition">
                   اعتماد المراجعة ✓
                 </button>
               </div>
@@ -3030,7 +3031,7 @@
                   </div>
                   <p class="text-xs text-slate-700 mt-1.5 font-medium">${escapeHtml(item.topic)}</p>
                 </div>
-                <button type="button" data-edit-weekly-id="${item.id}" class="edit-weekly-btn text-xs font-bold px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-brand-700 hover:text-white text-slate-700 transition">
+                <button type="button" data-edit-weekly-id="${escapeHtml(item.id)}" class="edit-weekly-btn text-xs font-bold px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-brand-700 hover:text-white text-slate-700 transition">
                   تحديث التقدم
                 </button>
               </div>
@@ -3052,8 +3053,8 @@
                   <div class="text-[11px] text-slate-600 mt-0.5">${escapeHtml(p.weekLabel)}</div>
                 </div>
                 <div class="flex items-center gap-2">
-                  <button type="button" data-jump-month="${p.monthKey}" data-jump-week="${p.weekId}" class="jump-proto-tab-btn text-xs font-bold text-brand-700 hover:underline">عرض اللوح</button>
-                  <button type="button" data-ack-week="${p.weekId}" class="ack-proto-btn text-xs font-bold px-3 py-1.5 rounded-lg bg-brand-700 text-white hover:bg-brand-800 transition">أؤكد اطلاعي ✓</button>
+                  <button type="button" data-jump-month="${escapeHtml(p.monthKey)}" data-jump-week="${escapeHtml(p.weekId)}" class="jump-proto-tab-btn text-xs font-bold text-brand-700 hover:underline">عرض اللوح</button>
+                  <button type="button" data-ack-week="${escapeHtml(p.weekId)}" class="ack-proto-btn text-xs font-bold px-3 py-1.5 rounded-lg bg-brand-700 text-white hover:bg-brand-800 transition">أؤكد اطلاعي ✓</button>
                 </div>
               </div>
             `).join('') : '<p class="text-xs text-emerald-700 font-semibold py-2">ممتاز! لقد أكدت اطلاعك على جميع بروتوكولات الجلسات ✓</p>'}
@@ -3152,7 +3153,7 @@
       const taskList = document.getElementById('actionItemsList');
       const dashCanEdit = isLoggedIn();
       taskList.innerHTML = state.actionItems.map(t => `
-        <div data-task-id="${t.id}" class="${dashCanEdit && canToggleTask(t) ? 'task-row cursor-pointer' : 'cursor-default'} flex items-start justify-between gap-2.5 p-2.5 rounded-lg border transition ${t.done ? 'bg-slate-50 border-slate-100 opacity-70' : 'bg-white border-slate-200 ' + (dashCanEdit ? 'hover:border-brand-300' : '')}">
+        <div data-task-id="${escapeHtml(t.id)}" class="${dashCanEdit && canToggleTask(t) ? 'task-row cursor-pointer' : 'cursor-default'} flex items-start justify-between gap-2.5 p-2.5 rounded-lg border transition ${t.done ? 'bg-slate-50 border-slate-100 opacity-70' : 'bg-white border-slate-200 ' + (dashCanEdit ? 'hover:border-brand-300' : '')}">
           <div class="flex items-start gap-2.5">
             <div class="mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 ${t.done ? 'bg-brand-600 border-brand-600 text-white' : 'border-slate-300 bg-white'}">
               ${t.done ? '<i data-lucide="check" class="w-3 h-3"></i>' : ''}
@@ -3265,7 +3266,7 @@
         <div class="ms-row grid grid-cols-1 sm:grid-cols-[1fr_1fr_150px_40px] gap-2 items-center p-2 rounded-lg bg-slate-50 border border-slate-200">
           <input data-user-edited="1" class="ms-he px-2.5 py-2 rounded-lg border border-slate-200 text-sm" placeholder="שם המועד (עברית)" value="${escapeHtml(m.titleHe || '')}">
           <input data-user-edited="1" class="ms-ar px-2.5 py-2 rounded-lg border border-slate-200 text-sm" placeholder="اسم الموعد (عربي)" value="${escapeHtml(m.title || '')}">
-          <input type="date" class="ms-date px-2.5 py-2 rounded-lg border border-slate-200 text-sm" value="${toIso(m.date)}">
+          <input type="date" class="ms-date px-2.5 py-2 rounded-lg border border-slate-200 text-sm" value="${escapeHtml(toIso(m.date))}">
           <button type="button" class="ms-del p-2 rounded-lg text-rose-600 hover:bg-rose-50" aria-label="delete"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
         </div>`;
       openModal(`
@@ -3969,7 +3970,7 @@
         const isSelected = w.id === week.id;
         const hasProto = !!getProtocolForWeek(w.id);
         return `
-          <button type="button" data-proto-week="${w.id}" class="proto-week-btn text-right p-2.5 rounded-xl border transition flex flex-col justify-between gap-1 ${
+          <button type="button" data-proto-week="${escapeHtml(w.id)}" class="proto-week-btn text-right p-2.5 rounded-xl border transition flex flex-col justify-between gap-1 ${
             isSelected
               ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
               : 'bg-white border-slate-200 hover:border-brand-300 text-slate-800'
@@ -4005,7 +4006,7 @@
             <div class="text-xs font-bold text-brand-900">${escapeHtml(bi('نتائج البحث', 'תוצאות חיפוש'))} (${matches.length}):</div>
             <div class="flex flex-wrap gap-2">
               ${matches.map(m => `
-                <button type="button" data-jump-month="${m.monthKey}" data-jump-week="${m.weekId}" class="jump-proto-btn text-xs bg-white border border-brand-200 hover:bg-brand-700 hover:text-white text-brand-900 px-3 py-1.5 rounded-lg font-semibold transition">
+                <button type="button" data-jump-month="${escapeHtml(m.monthKey)}" data-jump-week="${escapeHtml(m.weekId)}" class="jump-proto-btn text-xs bg-white border border-brand-200 hover:bg-brand-700 hover:text-white text-brand-900 px-3 py-1.5 rounded-lg font-semibold transition">
                   ${escapeHtml(m.weekLabel)}: ${escapeHtml(m.title)}
                 </button>
               `).join('')}
@@ -4063,7 +4064,7 @@
         return `
           <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 hover:border-brand-300 transition space-y-2">
             ${att.type === 'image' && url ? `
-              <img src="${url}" alt="${escapeHtml(att.name)}" class="w-full h-32 object-cover rounded-lg border border-slate-200 cursor-pointer preview-img-btn" data-img-url="${url}" data-img-name="${escapeHtml(att.name)}" />
+              <img src="${escapeHtml(url)}" alt="${escapeHtml(att.name)}" class="w-full h-32 object-cover rounded-lg border border-slate-200 cursor-pointer preview-img-btn" data-img-url="${escapeHtml(url)}" data-img-name="${escapeHtml(att.name)}" />
             ` : ''}
             <div class="flex items-start gap-2.5">
               <div class="w-9 h-9 rounded-lg ${badgeCls} flex items-center justify-center shrink-0">
@@ -4079,11 +4080,11 @@
             </div>
             <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/70">
               ${url
-                ? `<button type="button" class="file-preview-btn inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-bold" data-url="${escapeHtml(url)}" data-name="${escapeHtml(att.name)}"><i data-lucide="eye" class="w-3.5 h-3.5 pointer-events-none"></i><span>${escapeHtml(bi('عرض', 'צפייה'))}</span></button><a href="${url}" download="${escapeHtml(att.name)}" class="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold transition">
+                ? `<button type="button" class="file-preview-btn inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-bold" data-url="${escapeHtml(url)}" data-name="${escapeHtml(att.name)}"><i data-lucide="eye" class="w-3.5 h-3.5 pointer-events-none"></i><span>${escapeHtml(bi('عرض', 'צפייה'))}</span></button><a href="${escapeHtml(url)}" download="${escapeHtml(att.name)}" class="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold transition">
                     <i data-lucide="download" class="w-3.5 h-3.5"></i>
                     <span>${escapeHtml(bi('تنزيل للمعلمين', 'הורדה למורים'))}</span>
                   </a>`
-                : `<button type="button" data-dl-proto-doc="${proto.weekId}" class="dl-proto-doc-btn flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold transition">
+                : `<button type="button" data-dl-proto-doc="${escapeHtml(proto.weekId)}" class="dl-proto-doc-btn flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold transition">
                     <i data-lucide="download" class="w-3.5 h-3.5"></i>
                     <span>${escapeHtml(bi('تنزيل للمعلمين', 'הורדה למורים'))}</span>
                   </button>`
@@ -4124,7 +4125,7 @@
                   isPresent ? 'bg-emerald-50/80 border-emerald-200' : 'bg-white border-slate-200'
                 } ${canEdit ? 'cursor-pointer hover:border-brand-400' : 'cursor-default'}">
                   <div class="flex items-center gap-2">
-                    <input type="checkbox" data-attend-week="${week.id}" data-attend-user="${u.id}" class="attend-check-input w-4 h-4 accent-emerald-600 rounded" ${isPresent ? 'checked' : ''} ${canEdit ? '' : 'disabled'} />
+                    <input type="checkbox" data-attend-week="${escapeHtml(week.id)}" data-attend-user="${escapeHtml(u.id)}" class="attend-check-input w-4 h-4 accent-emerald-600 rounded" ${isPresent ? 'checked' : ''} ${canEdit ? '' : 'disabled'} />
                     <div>
                       <div class="text-xs font-bold text-slate-900">${escapeHtml(u.name)}</div>
                       <div class="text-[10px] text-slate-500">${u.role === 'coordinator' ? bi('مركز', 'רכז') : bi('معلم', 'מורה')}</div>
@@ -4156,11 +4157,11 @@
               </div>
               <div class="flex flex-wrap items-center gap-2 no-print">
                 ${existingProto ? `
-                  <button type="button" data-copy-wa="${proto.weekId}" class="copy-wa-btn px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/20 text-xs font-bold flex items-center gap-1 transition" title="نسخ للواتساب">
+                  <button type="button" data-copy-wa="${escapeHtml(proto.weekId)}" class="copy-wa-btn px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/20 text-xs font-bold flex items-center gap-1 transition" title="نسخ للواتساب">
                     <i data-lucide="share-2" class="w-3.5 h-3.5"></i>
                     <span>${escapeHtml(bi('واتساب', 'וואטסאפ'))}</span>
                   </button>
-                  <button type="button" data-dl-proto-doc="${proto.weekId}" class="dl-proto-doc-btn px-2.5 py-1.5 rounded-lg bg-white text-brand-900 hover:bg-brand-50 text-xs font-bold flex items-center gap-1 transition">
+                  <button type="button" data-dl-proto-doc="${escapeHtml(proto.weekId)}" class="dl-proto-doc-btn px-2.5 py-1.5 rounded-lg bg-white text-brand-900 hover:bg-brand-50 text-xs font-bold flex items-center gap-1 transition">
                     <i data-lucide="download" class="w-3.5 h-3.5"></i>
                     <span>Word</span>
                   </button>
@@ -4262,7 +4263,7 @@
                             </div>
                           </div>
                           ${loggedIn ? `
-                          <button type="button" data-promote-idx="${idx}" data-promote-week="${proto.weekId}" class="promote-task-btn no-print shrink-0 text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-brand-700 hover:text-white text-slate-600 transition flex items-center gap-1">
+                          <button type="button" data-promote-idx="${idx}" data-promote-week="${escapeHtml(proto.weekId)}" class="promote-task-btn no-print shrink-0 text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-brand-700 hover:text-white text-slate-600 transition flex items-center gap-1">
                             <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i>
                             <span>${escapeHtml(bi('حوّل لمهمة', 'המר למשימה'))}</span>
                           </button>
@@ -4293,7 +4294,7 @@
                     </div>
                   </div>
                   ${loggedIn ? `
-                  <button type="button" data-ack-week="${proto.weekId}" class="ack-proto-btn px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition ${
+                  <button type="button" data-ack-week="${escapeHtml(proto.weekId)}" class="ack-proto-btn px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition ${
                     ackedByMe
                       ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
                       : 'bg-brand-700 hover:bg-brand-800 text-white shadow-sm'
@@ -4486,7 +4487,7 @@
             </div>
             <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
               ${realUrl
-                ? `<span class="flex items-center gap-3">${previewButton(realUrl, b.fileName)}<a href="${realUrl}" download="${escapeHtml(b.fileName)}" class="text-xs font-bold text-brand-700 hover:text-brand-900 flex items-center gap-1">
+                ? `<span class="flex items-center gap-3">${previewButton(realUrl, b.fileName)}<a href="${escapeHtml(realUrl)}" download="${escapeHtml(b.fileName)}" class="text-xs font-bold text-brand-700 hover:text-brand-900 flex items-center gap-1">
                     <i data-lucide="download" class="w-3.5 h-3.5"></i>
                     <span>تنزيل الامتحان</span>
                   </a></span>`
@@ -4495,7 +4496,7 @@
                     : `<span class="text-xs font-semibold text-slate-400 flex items-center gap-1"><i data-lucide="file-x" class="w-3.5 h-3.5"></i>${escapeHtml(bi('لم يُرفع ملف بعد', 'טרם הועלה קובץ'))}</span>`)
               }
               ${!b.reviewed ? (isLoggedIn() ? `
-                <button type="button" data-bank-approve="${b.id}" class="bank-approve-btn text-xs font-semibold px-2.5 py-1 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition">
+                <button type="button" data-bank-approve="${escapeHtml(b.id)}" class="bank-approve-btn text-xs font-semibold px-2.5 py-1 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition">
                   اعتماد المراجعة
                 </button>
               ` : `<span class="text-xs font-semibold text-amber-700">${escapeHtml(bi('بانتظار المراجعة', 'ממתין לאישור'))}</span>`) : `<span class="text-xs font-semibold text-emerald-700">جاهز للطباعة</span>`}
@@ -4996,16 +4997,16 @@
         <form id="bagrutEditForm" class="space-y-3">
           <div>
             <label class="block text-xs font-bold text-slate-600 mb-1">${escapeHtml(bi('نسبة إنهاء الميكود (%)', 'אחוז כיסוי מיקוד (%)'))}</label>
-            <input id="bgSylIn" type="number" min="0" max="100" required value="${b.syllabusPct}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold ltr-num" />
+            <input id="bgSylIn" type="number" min="0" max="100" required value="${escapeHtml(b.syllabusPct)}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold ltr-num" />
           </div>
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="block text-xs font-bold text-slate-600 mb-1">${escapeHtml(bi('معدل علامة الواقي (מגן)', 'ממוצע ציון מגן'))}</label>
-              <input id="bgMagenIn" type="number" min="0" max="100" required value="${b.magenAvg}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold ltr-num" />
+              <input id="bgMagenIn" type="number" min="0" max="100" required value="${escapeHtml(b.magenAvg)}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold ltr-num" />
             </div>
             <div>
               <label class="block text-xs font-bold text-slate-600 mb-1">${escapeHtml(bi('توقع علامة البجروت', 'צפי ציון בגרות'))}</label>
-              <input id="bgExpIn" type="number" min="0" max="100" required value="${b.expectedBagrut}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold ltr-num" />
+              <input id="bgExpIn" type="number" min="0" max="100" required value="${escapeHtml(b.expectedBagrut)}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold ltr-num" />
             </div>
           </div>
           <div class="flex justify-end gap-2 pt-2">
@@ -5059,7 +5060,7 @@
             </div>
             <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
               ${realUrl
-                ? `<span class="flex items-center gap-3">${previewButton(realUrl, b.fileName)}<a href="${realUrl}" download="${escapeHtml(b.fileName)}" class="text-xs font-bold text-brand-700 hover:text-brand-900 flex items-center gap-1">
+                ? `<span class="flex items-center gap-3">${previewButton(realUrl, b.fileName)}<a href="${escapeHtml(realUrl)}" download="${escapeHtml(b.fileName)}" class="text-xs font-bold text-brand-700 hover:text-brand-900 flex items-center gap-1">
                     <i data-lucide="download" class="w-3.5 h-3.5"></i>
                     <span>تنزيل المادة</span>
                   </a></span>`
@@ -5087,7 +5088,7 @@
             <td class="py-2.5 px-3 text-xs text-slate-600">${escapeHtml(m.plan)}</td>
             <td class="py-2.5 px-3">
               ${isCoordinator() ? `
-              <button type="button" data-mob-id="${m.id}" class="mob-status-btn text-[11px] font-bold px-2.5 py-1 rounded-full ${stCls}" title="اضغط لتغيير الحالة">
+              <button type="button" data-mob-id="${escapeHtml(m.id)}" class="mob-status-btn text-[11px] font-bold px-2.5 py-1 rounded-full ${stCls}" title="اضغط لتغيير الحالة">
                 ${escapeHtml(m.status)}
               </button>
               ` : `
@@ -5148,7 +5149,7 @@
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">إلى</label>
             <select id="dmTo" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm">
-              ${recipients.map(r => `<option value="${r.id}" ${r.id === presetToId ? 'selected' : ''}>${escapeHtml(r.name)} (${r.role === 'coordinator' ? 'المركز' : 'معلم'})</option>`).join('')}
+              ${recipients.map(r => `<option value="${escapeHtml(r.id)}" ${r.id === presetToId ? 'selected' : ''}>${escapeHtml(r.name)} (${r.role === 'coordinator' ? 'المركز' : 'معلم'})</option>`).join('')}
             </select>
           </div>
           <div>
@@ -5586,7 +5587,7 @@
             <div>
               <label class="block text-xs font-semibold text-slate-600 mb-1">المسؤول</label>
               <select id="tOwnerId" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm">
-                ${state.users.map(u => `<option value="${u.id}" ${u.id === targetId ? 'selected' : ''}>${escapeHtml(u.name)}</option>`).join('')}
+                ${state.users.map(u => `<option value="${escapeHtml(u.id)}" ${u.id === targetId ? 'selected' : ''}>${escapeHtml(u.name)}</option>`).join('')}
               </select>
             </div>
             <div>
@@ -6921,9 +6922,9 @@
             <h3 class="text-sm font-bold text-slate-900 truncate">${escapeHtml(imgBtn.dataset.imgName)}</h3>
             <button type="button" class="close-modal-btn text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-5 h-5"></i></button>
           </div>
-          <img src="${imgBtn.dataset.imgUrl}" alt="${escapeHtml(imgBtn.dataset.imgName)}" class="w-full max-h-[65vh] object-contain rounded-xl border border-slate-200" />
+          <img src="${escapeHtml(imgBtn.dataset.imgUrl)}" alt="${escapeHtml(imgBtn.dataset.imgName)}" class="w-full max-h-[65vh] object-contain rounded-xl border border-slate-200" />
           <div class="flex justify-end gap-2">
-            <a href="${imgBtn.dataset.imgUrl}" download="${escapeHtml(imgBtn.dataset.imgName)}" class="px-4 py-2 rounded-lg text-xs font-bold bg-brand-700 text-white">تنزيل الصورة</a>
+            <a href="${escapeHtml(imgBtn.dataset.imgUrl)}" download="${escapeHtml(imgBtn.dataset.imgName)}" class="px-4 py-2 rounded-lg text-xs font-bold bg-brand-700 text-white">تنزيل الصورة</a>
             <button type="button" class="close-modal-btn px-4 py-2 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700">إغلاق</button>
           </div>
         `);
