@@ -2008,6 +2008,16 @@
       return bi(`حضر ${presentCount} من ${total} معلمين`, `נוכחים ${presentCount} מתוך ${total} מורים`);
     }
 
+    // رسالة واضحة بلغة الموقع عند عدم إرفاق ملف
+    document.addEventListener('invalid', e => {
+      const el = e.target;
+      if (el && el.type === 'file' && el.required) el.setCustomValidity(bi('الرجاء إرفاق الملف قبل الحفظ', 'יש לצרף קובץ לפני השמירה'));
+    }, true);
+    document.addEventListener('change', e => {
+      const el = e.target;
+      if (el && el.type === 'file') el.setCustomValidity('');
+    }, true);
+
     function bi(ar, he) {
       const mode = state.langMode || 'he';
       if (mode === 'ar') return ar;
