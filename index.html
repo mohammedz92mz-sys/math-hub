@@ -450,6 +450,9 @@
         <div id="dashNewsList" class="mt-3 divide-y divide-slate-100"></div>
       </div>
 
+      <!-- הספק חומר لكل الصفوف -->
+      <div id="dashHespek"></div>
+
       <!-- Academic Year Progress & Live Bagrut Countdown -->
       <div class="bg-white border border-slate-200 text-slate-800 rounded-2xl p-5 shadow-sm space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
@@ -602,6 +605,7 @@
 
     <!-- ==================== TAB 2: WEEKLY TEACHING BOARD ==================== -->
     <section id="tab-weekly" class="tab-panel hidden space-y-5">
+      <div id="hespekEditor"></div>
       <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -822,7 +826,7 @@
 
     const DEMO_PASSWORD = '1234';   // يُستخدم في الوضع التجريبي فقط
     const SHARED_COLLECTIONS = ['users', 'directMessages', 'examRadarLogs', 'bagrutReadiness', 'announcements',
-      'protocols', 'actionItems', 'examItems', 'bankItems', 'mobilityRecords', 'commonErrors'];
+      'protocols', 'actionItems', 'examItems', 'bankItems', 'mobilityRecords', 'commonErrors', 'syllabusProgress'];
     const SHARED_SETTINGS = ['urgentBanner', 'weeklyPlans', 'fileLinks', 'milestones'];
     const DICT_SETTINGS = ['weeklyPlans', 'fileLinks'];
     const LOCAL_STATE_KEY = 'ort_hawashla_math_hub_v14';
@@ -1928,6 +1932,7 @@
         { id: 'm3', studentCode: 'طالب #091 (الصف التاسع)', track: 'تاسع ← 5 وحدات', type: 'ترفيع (קידום)', plan: 'توجيه لمسار 5 وحدات للعام القادم', status: 'تم الاعتماد' },
         { id: 'm4', studentCode: 'طالب #128 (ثاني عشر/4)', track: '4 وحدات (35472)', type: 'منطقة خطر (ماتكونت)', plan: 'تدريب مكثف على سؤال التزايد والتضاؤل قبل 20/12', status: 'قيد المتابعة' }
       ],
+      syllabusProgress: [],
       commonErrors: [
         { id: 'e1', topic: 'دالة ln — نموذج 35472', error: 'نسيان فحص مجال التعريف قبل رفض أو قبول نقاط القصوى، أو محاولة إجراء تكامل مباشر لـ ln(x).', remedy: 'تثبيت قاعدة «صندوق مجال التعريف أول سطر في الحل»، وتدريب الطلاب على أن المساحة في ln تأتي دائماً من رسم المشتقة f\'(x).' },
         { id: 'e2', topic: 'الهندسة المدمجة — نموذج 35471', error: 'اختيار الزاوية الحادة تلقائياً عند استخدام نظرية السينوس دون التحقق من كون المثلث منفرج الزاوية.', remedy: 'إدراج خطوة فحص سريعة: مقارنة مربع الضلع المقابل بمجموع مربعي الضلعين الآخرين أو فحص الرسم المعطى.' },
@@ -2479,8 +2484,141 @@
       renderRadarSection();
       renderBank();
       renderPedagogy();
+      renderHespek();
       if (window.lucide) lucide.createIcons();
       applyFullDOMLanguagePass(document.body);
+    }
+
+    // ==================== הספק חומר ====================
+    function classCodeOf(label) {
+      return (String(label || '').match(/(9\d\d|1[0-2]\d\d)/) || [])[1] || String(label || '');
+    }
+
+    function daysSinceDMY(dmy) {
+      const d = parseDMY(dmy);
+      if (!d) return Infinity;
+      return Math.floor((todayMidnight() - d) / 86400000);
+    }
+
+    function weekNum(w) { return Number(String(w || '').replace(/\D/g, '')) || 0; }
+
+    function weekLabelOf(w) {
+      const btn = document.querySelector(`.week-btn[data-week="${w}"]`);
+      return btn ? btn.textContent.trim().replace(/\s+/g, ' ') : String(w || '');
+    }
+
+    function renderHespek() {
+      state.syllabusProgress = Array.isArray(state.syllabusProgress) ? state.syllabusProgress : [];
+      const rows = state.syllabusProgress;
+      const user = getActiveUser();
+      const week = state.activeWeek;
+
+      // 1) المحرّر داخل الخطة الأسبوعية: ما تم تعليمه هذا الأسبوع في صفوف المعلم
+      const ed = document.getElementById('hespekEditor');
+      if (ed) {
+        const myClasses = user && Array.isArray(user.classes) ? user.classes.map(String) : [];
+        if (!user || !myClasses.length) {
+          ed.innerHTML = '';
+        } else {
+          const lines = myClasses.map((c, i) => {
+            const r = rows.find(x => x.id === user.id + '|' + c + '|' + week) || {};
+            const prev = rows.filter(x => x.teacherId === user.id && x.classLabel === c && weekNum(x.week) < weekNum(week))
+              .sort((x, y) => weekNum(y.week) - weekNum(x.week))[0];
+            return `
+              <div class="py-2.5 ${i ? 'border-t border-slate-100' : ''}">
+                <div class="grid grid-cols-1 sm:grid-cols-[150px_1fr_110px] gap-2 items-center">
+                  <div class="text-xs font-bold text-slate-800">${escapeHtml(c)}</div>
+                  <input type="text" maxlength="300" data-hespek-text="${escapeHtml(c)}" value="${escapeHtml(r.text || '')}" placeholder="${escapeHtml(bi('ما تم تعليمه هذا الأسبوع…', 'מה נלמד השבוע…'))}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+                  <div class="flex items-center gap-1.5">
+                    <input type="number" min="0" max="100" data-hespek-pct="${escapeHtml(c)}" value="${r.pct != null ? Number(r.pct) : (prev ? Number(prev.pct) : '')}" placeholder="0" class="w-20 rounded-lg border border-slate-300 px-2 py-2 text-sm ltr-num text-right" />
+                    <span class="text-xs text-slate-500">%</span>
+                  </div>
+                </div>
+                ${prev ? `<div class="text-[11px] text-slate-500 mt-1 sm:pr-[158px]">${escapeHtml(bi('الأسبوع السابق:', 'שבוע קודם:'))} ${escapeHtml(prev.text || '—')} (${Number(prev.pct) || 0}%)</div>` : ''}
+              </div>`;
+          }).join('');
+          ed.innerHTML = `
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 sm:p-5">
+              <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                <div>
+                  <h2 class="text-base font-bold text-slate-900">${escapeHtml(bi('הספק חומר — ما تم تعليمه هذا الأسبوع', 'הספק חומר — מה נלמד השבוע'))}</h2>
+                  <p class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(weekLabelOf(week))} • ${escapeHtml(bi('النسبة = نسبة ما تم تعليمه من المادة حتى الآن.', 'האחוז = כמה מהחומר נלמד עד כה.'))}</p>
+                </div>
+                <button type="button" id="hespekSaveBtn" class="px-4 py-2 rounded-lg text-xs font-bold bg-brand-700 text-white hover:bg-brand-800">${escapeHtml(bi('حفظ', 'שמירה'))}</button>
+              </div>
+              ${lines}
+            </div>`;
+        }
+      }
+
+      // 2) بطاقة لوحة القيادة: لكل صف آخر أسبوع، مع سجل الأسابيع السابقة
+      const box = document.getElementById('dashHespek');
+      if (box) {
+        const groups = {};
+        rows.forEach(r => {
+          const k = r.teacherId + '|' + r.classLabel;
+          (groups[k] = groups[k] || []).push(r);
+        });
+        const keys = Object.keys(groups).sort((a, b) => {
+          const ra = groups[a][0], rb = groups[b][0];
+          return classCodeOf(ra.classLabel).localeCompare(classCodeOf(rb.classLabel)) || String(ra.teacherName).localeCompare(String(rb.teacherName));
+        });
+        const items = keys.map(k => {
+          const hist = groups[k].slice().sort((x, y) => weekNum(y.week) - weekNum(x.week));
+          const r = hist[0];
+          const days = daysSinceDMY(r.updatedAt);
+          const stale = days > 14;
+          const pct = Math.max(0, Math.min(100, Number(r.pct) || 0));
+          const older = hist.slice(1).map(h => `<li><span class="font-semibold">${escapeHtml(h.weekLabel || h.week)}:</span> ${escapeHtml(h.text || '—')} <span class="ltr-num">(${Number(h.pct) || 0}%)</span></li>`).join('');
+          return `
+            <div class="py-2.5 ${stale ? 'bg-amber-50/60 -mx-2 px-2 rounded-lg' : ''}">
+              <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span class="font-bold text-slate-900">${escapeHtml(r.classLabel)} <span class="font-normal text-slate-500">• ${escapeHtml(r.teacherName || '')}</span></span>
+                <span class="text-slate-500">${escapeHtml(r.weekLabel || r.week)}${stale ? ' • ' + escapeHtml(bi('لم يُحدَّث منذ أسبوعين', 'לא עודכן שבועיים')) : ''}</span>
+              </div>
+              <div class="text-xs text-slate-700 mt-1">${escapeHtml(r.text || '—')}</div>
+              <div class="flex items-center gap-2 mt-1.5">
+                <div class="flex-1 h-2 rounded-full bg-slate-100 overflow-hidden"><div class="h-full ${stale ? 'bg-amber-500' : 'bg-brand-600'}" style="width:${pct}%"></div></div>
+                <span class="text-[11px] font-bold text-slate-700 ltr-num w-10 text-left">${pct}%</span>
+              </div>
+              ${older ? `<details class="mt-1.5"><summary class="text-[11px] font-bold text-brand-700 cursor-pointer">${escapeHtml(bi('الأسابيع السابقة', 'שבועות קודמים'))} (${hist.length - 1})</summary><ul class="mt-1 space-y-0.5 text-[11px] text-slate-600 pr-4 list-disc">${older}</ul></details>` : ''}
+            </div>`;
+        }).join('');
+        box.innerHTML = `
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+            <div class="flex items-center gap-2 pb-3 border-b border-slate-100">
+              <i data-lucide="book-open-check" class="w-4 h-4 text-brand-700"></i>
+              <h2 class="text-base font-bold text-slate-900">${escapeHtml(bi('הספק חומר — ما تم تعليمه في الصفوف', 'הספק חומר — מה נלמד בכיתות'))}</h2>
+            </div>
+            ${items ? `<div class="mt-1 divide-y divide-slate-100">${items}</div>` : `<p class="text-xs text-slate-500 mt-3">${escapeHtml(bi('لم يُسجَّل הספק بعد. يسجّله كل معلم أسبوعيًا من «الخطة الأسبوعية».', 'טרם עודכן הספק. כל מורה מעדכן מדי שבוע ב«פריסה שבועית».'))}</p>`}
+          </div>`;
+      }
+    }
+
+    function saveHespek() {
+      const user = getActiveUser();
+      if (!user) return;
+      const week = state.activeWeek;
+      state.syllabusProgress = Array.isArray(state.syllabusProgress) ? state.syllabusProgress : [];
+      let changed = 0;
+      document.querySelectorAll('[data-hespek-text]').forEach(inp => {
+        const c = inp.dataset.hespekText;
+        const pctEl = [...document.querySelectorAll('[data-hespek-pct]')].find(x => x.dataset.hespekPct === c);
+        const text = inp.value.trim();
+        const pct = Math.max(0, Math.min(100, Math.round(Number(pctEl && pctEl.value) || 0)));
+        const id = user.id + '|' + c + '|' + week;
+        const cur = state.syllabusProgress.find(x => x.id === id);
+        if (!text && !cur) return;
+        if (cur && cur.text === text && Number(cur.pct) === pct) return;
+        const row = { id, classLabel: c, week, weekLabel: weekLabelOf(week), teacherId: user.id, teacherName: user.name, text, pct, updatedAt: todayDMY(), updatedBy: user.name };
+        if (cur) Object.assign(cur, row); else state.syllabusProgress.push(row);
+        changed++;
+      });
+      if (!changed) { showToast(bi('اكتب ما تم تعليمه ثم احفظ', 'כתבו מה נלמד ואז שמרו'), 'slate'); return; }
+      saveState();
+      renderHespek();
+      if (window.lucide) lucide.createIcons();
+      showToast(bi('تم حفظ הספק חומר لهذا الأسبوع ✓', 'הספק החומר לשבוע זה נשמר ✓'));
     }
 
     function applyRoleUI() {
@@ -5923,6 +6061,7 @@
         saveState();
         renderKPIs();
         renderWeeklyBoard();
+        renderHespek();
         if (window.lucide) lucide.createIcons();
         applyFullDOMLanguagePass(document.body);
       });
@@ -6304,6 +6443,11 @@
           if (window.lucide) lucide.createIcons();
           applyFullDOMLanguagePass(document.body);
         }
+        return;
+      }
+
+      if (e.target.closest('#hespekSaveBtn')) {
+        saveHespek();
         return;
       }
 

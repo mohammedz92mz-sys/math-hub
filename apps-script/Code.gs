@@ -15,7 +15,8 @@
  */
 
 const COLLECTIONS = ['users', 'directMessages', 'examRadarLogs', 'bagrutReadiness', 'announcements',
-  'protocols', 'actionItems', 'examItems', 'bankItems', 'mobilityRecords', 'commonErrors'];
+  'protocols', 'actionItems', 'examItems', 'bankItems', 'mobilityRecords', 'commonErrors',
+  'syllabusProgress'];
 const SETTINGS_KEYS = ['urgentBanner', 'weeklyPlans', 'fileLinks', 'milestones'];
 const DICT_SETTINGS = ['weeklyPlans', 'fileLinks'];        // تُدمج حسب المفتاح بدل الاستبدال الكامل
 const COORD_ONLY_SETTINGS = ['urgentBanner', 'milestones'];
@@ -526,6 +527,31 @@ function applyRule_(c, me, isC, cur, raw) {
     next.ackedBy = mergeOwnAck_(cur.ackedBy, item.ackedBy, me.id);
     next.attachments = mergeOwnAttachments_(cur.attachments, item.attachments, me);
     return next;
+  }
+  if (c === 'syllabusProgress') {
+    // הספק חומר: ما تم تعليمه كل أسبوع؛ كل معلم يسجّل لصفوفه المسجّلة في حسابه فقط، والمركز للكل
+    const classLabel = String(item.classLabel || '');
+    const week = String(item.week || '');
+    if (!classLabel || !week) return null;
+    if (!isC) {
+      const mine = Array.isArray(me.classes) ? me.classes.map(String) : [];
+      if (mine.indexOf(classLabel) < 0) return null;
+      if (cur && String(cur.teacherId || '') !== me.id) return null;
+      if (String(item.id) !== me.id + '|' + classLabel + '|' + week) return null;
+    }
+    const pct = Math.max(0, Math.min(100, Math.round(Number(item.pct) || 0)));
+    return {
+      id: String(item.id),
+      classLabel: classLabel,
+      week: week,
+      weekLabel: String(item.weekLabel || '').slice(0, 60),
+      teacherId: isC && cur ? cur.teacherId : (isC ? String(item.teacherId || me.id) : me.id),
+      teacherName: isC && cur ? cur.teacherName : (isC ? String(item.teacherName || me.name) : me.name),
+      text: String(item.text || '').slice(0, 300),
+      pct: pct,
+      updatedAt: String(item.updatedAt || ''),
+      updatedBy: me.name
+    };
   }
   if (OWNED_COLLECTIONS.indexOf(c) >= 0) {
     if (!cur) {
