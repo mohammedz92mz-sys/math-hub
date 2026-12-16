@@ -2050,6 +2050,16 @@
       return true;
     }
 
+    // أسماء الحاضرين والغائبين في جلسة (من قائمة الطاقم الفعّالة)
+    function protocolAttendanceNames(proto) {
+      const staff = state.users.filter(u => u.active !== false && u.active !== 'false');
+      const ids = proto.attendedIds || [];
+      return {
+        present: staff.filter(u => ids.includes(u.id)).map(u => u.name),
+        absent: staff.filter(u => !ids.includes(u.id)).map(u => u.name)
+      };
+    }
+
     function getAttendanceSummary(proto) {
       const total = state.users.length;
       const presentCount = (proto.attendedIds || []).filter(id => state.users.some(u => u.id === id)).length;
@@ -2344,7 +2354,13 @@
         docxPara(proto.title || '', { bold: true, size: 14, color: '3D5E86', after: 160 }),
         docxPara(`الأسبوع: ${proto.weekLabel || '—'}`, { size: 11, after: 40 }),
         docxPara(`تاريخ الجلسة: ${proto.date || '—'}`, { size: 11, after: 40 }),
-        docxPara(`الحضور: ${proto.attendance || '—'}`, { size: 11, after: 240 }),
+        ...(() => {
+          const att = protocolAttendanceNames(proto);
+          return [
+            docxPara(`الحاضرون (${att.present.length}): ${att.present.join('، ') || '—'}`, { size: 11, after: 40 }),
+            docxPara(`الغائبون (${att.absent.length}): ${att.absent.join('، ') || 'لا يوجد'}`, { size: 11, after: 240 })
+          ];
+        })(),
         docxPara('النقاط والقرارات التي ذُكرت في الجلسة:', { bold: true, size: 13, color: '2B435F', after: 120 }),
         decisions || docxPara('—'),
         proto.tip ? docxPara(`فكرة الـ 5 دقائق البيداغوجية:\n${proto.tip}`, { shade: 'F4F7FB', before: 240, after: 240 }) : '',
@@ -6474,7 +6490,8 @@
         const proto = getProtocolForWeek(waBtn.dataset.copyWa);
         if (proto) {
           const lines = proto.decisions.map((d, i) => `${i + 1}. ${typeof d === 'string' ? d : d.text}`).join('\n');
-          const msg = `*ملخص جلسة طاقم الرياضيات — أورط الهواشلة*\n${proto.weekLabel}\n*${proto.title}*\n\n*أهم القرارات:*\n${lines}\n\n*فكرة الـ 5 دقائق:* ${proto.tip}`;
+          const att = protocolAttendanceNames(proto);
+          const msg = `*ملخص جلسة طاقم الرياضيات — أورط الهواشلة*\n${proto.weekLabel}\n*${proto.title}*\n\n*الحاضرون (${att.present.length}):* ${att.present.join('، ') || '—'}\n*الغائبون (${att.absent.length}):* ${att.absent.join('، ') || 'لا يوجد'}\n\n*أهم القرارات:*\n${lines}\n\n*فكرة الـ 5 دقائق:* ${proto.tip}`;
           shareProtocolToWhatsApp(msg);
         }
         return;
