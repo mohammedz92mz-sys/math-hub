@@ -2973,7 +2973,7 @@
                     return `
                       <tr>
                         <td class="py-2.5 px-2.5 font-bold text-slate-800">${escapeHtml(u.name)}</td>
-                        <td class="py-2.5 px-2.5 text-slate-600">${u.classes.slice(0, 2).map(c => escapeHtml(c)).join('، ')}</td>
+                        <td class="py-2.5 px-2.5 text-slate-600">${(Array.isArray(u.classes) ? u.classes : []).map(c => escapeHtml(c)).join('، ')}</td>
                         <td class="py-2.5 px-2.5">
                           <span class="px-2 py-0.5 rounded-full font-bold text-[10px] ${acked ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
                             ${acked ? bi('اطّلع ✓', 'קרא ✓') : bi('لم يؤكد بعد', 'טרם אישר')}
