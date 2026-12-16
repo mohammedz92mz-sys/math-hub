@@ -949,7 +949,7 @@
       try {
         const r = await apiCall({ action: 'sync', token: Sync.token, changes: d.changes, settings: d.settings });
         if (!r.ok && r.error === 'auth') {
-          handleSessionLost();
+          handleSessionLost(d);
           return;
         }
         if (!r.ok) throw new Error(r.error || 'sync');
@@ -972,10 +972,18 @@
       }
     }
 
-    function handleSessionLost() {
+    // تعديلات لم تُحفظ بسبب انتهاء الجلسة: نحتفظ بها ونرسلها بعد الدخول من جديد
+    const PENDING_KEY = 'ort_hawashla_math_hub_pending_v1';
+
+    function handleSessionLost(pending) {
+      if (pending && state.activeUserId) {
+        lsSet(PENDING_KEY, JSON.stringify({ userId: state.activeUserId, d: pending, at: Date.now() }));
+      }
       Sync.token = null;
       lsDel(TOKEN_KEY);
-      showToast(bi('انتهت الجلسة — سجّل الدخول من جديد', 'פג תוקף ההתחברות — יש להתחבר שוב'), 'amber');
+      showToast(pending
+        ? bi('انتهت الجلسة — سجّل الدخول من جديد وستُحفظ تعديلاتك تلقائيًا', 'פג תוקף ההתחברות — התחברו שוב והשינויים יישמרו אוטומטית')
+        : bi('انتهت الجلسة — سجّل الدخول من جديد', 'פג תוקף ההתחברות — יש להתחבר שוב'), 'amber');
       pullState(true).then(() => { switchTab('personal'); renderAll(); }).catch(() => {});
     }
 
@@ -1059,7 +1067,25 @@
       lsSet(TOKEN_KEY, r.token);
       if (r.state && r.state.ok) applyServerState(r.state, true);
       else await pullState(true);
+      await flushPendingChanges();
       return r;
+    }
+
+    async function flushPendingChanges() {
+      let p = null;
+      try { p = JSON.parse(lsGet(PENDING_KEY) || 'null'); } catch (e) {}
+      if (!p) return;
+      lsDel(PENDING_KEY);
+      // نرسلها فقط لنفس المعلم وخلال أسبوع؛ الخادم يطبّق الصلاحيات كالعادة
+      if (p.userId !== state.activeUserId || Date.now() - (p.at || 0) > 7 * 86400000 || !p.d) return;
+      try {
+        const r = await apiCall({ action: 'sync', token: Sync.token, changes: p.d.changes || {}, settings: p.d.settings || {} });
+        if (!r.ok) throw new Error(r.error || 'sync');
+        await pullState(true);
+        showToast(bi('تم حفظ التعديلات التي كتبتها قبل انتهاء الجلسة ✓', 'השינויים שנכתבו לפני פקיעת ההתחברות נשמרו ✓'));
+      } catch (e) {
+        lsSet(PENDING_KEY, JSON.stringify(p));
+      }
     }
 
     async function apiLogout() {
@@ -1071,8 +1097,17 @@
     }
 
     // ==================== المرفقات ====================
+    // نقبل فقط روابط آمنة: ملفات درايف، ملفات اختارها المستخدم في هذه الجلسة، وصور مضمّنة
+    function safeUrl(u) {
+      const v = String(u || '').trim();
+      if (/^https:\/\/(drive|docs)\.google\.com\//i.test(v)) return v;
+      if (/^blob:/i.test(v)) return v;
+      if (/^data:(image\/(png|jpe?g|gif|webp)|application\/pdf|text\/plain)[;,]/i.test(v)) return v;
+      return null;
+    }
+
     function fileUrlFor(id) {
-      return sessionFileUrls[id] || (state.fileLinks || {})[id] || null;
+      return safeUrl(sessionFileUrls[id] || (state.fileLinks || {})[id]);
     }
 
     function trackUpload(id, file) {
@@ -1280,6 +1315,7 @@
         const f = document.getElementById('ieFile').files[0];
         if (f) {
           item.fileName = f.name;
+          item.format = f.name.toLowerCase().endsWith('.pdf') ? `PDF (${formatBytes(f.size)})` : `Word (${formatBytes(f.size)})`;
           if (state.fileLinks) delete state.fileLinks[item.id];
           trackUpload(item.id, f);
         }
@@ -2275,18 +2311,9 @@
       showToast('جارٍ تنزيل ملف البروتوكول بصيغة Word (.doc) ✓');
     }
 
+    // لا ننشئ ملفات وهمية: إن لم يكن هناك ملف مرفوع نخبر المستخدم بذلك
     function downloadSampleFile(fileName, title) {
-      const content = `ثانوية أورط الهواشلة - طاقم الرياضيات\nالملف: ${title}\nاسم الملف: ${fileName}\n\n(نسخة معاينة من موقع المحاكاة — في النسخة التشغيلية يتم التنزيل مباشرة من Google Drive)`;
-      const blob = new Blob(['\ufeff', content], { type: 'text/plain;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = fileName;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      showToast(`بدأ تنزيل «${fileName}» ✓`);
+      showToast(bi('لا يوجد ملف مرفوع لهذه المادة بعد', 'עדיין לא הועלה קובץ לפריט זה'), 'amber');
     }
 
     function getSelectedWeekObj() {
@@ -3702,7 +3729,7 @@
       };
 
       const sideAttachmentsHtml = atts.length ? atts.map(att => {
-        const url = fileUrlFor(att.id) || att.dataUrl || null;
+        const url = fileUrlFor(att.id) || safeUrl(att.dataUrl);
         const iconName = att.type === 'pdf' ? 'file-text' : att.type === 'image' ? 'image' : 'file-spreadsheet';
         const badgeCls = att.type === 'pdf' ? 'bg-rose-100 text-rose-700' : att.type === 'image' ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700';
         const extLbl = att.type === 'pdf' ? 'PDF' : att.type === 'image' ? 'IMG' : 'DOC';
@@ -4136,10 +4163,9 @@
                     <i data-lucide="download" class="w-3.5 h-3.5"></i>
                     <span>تنزيل الامتحان</span>
                   </a></span>`
-                : `<button type="button" data-exam-download="${b.id}" class="exam-dl-btn text-xs font-bold text-brand-700 hover:text-brand-900 flex items-center gap-1">
-                    <i data-lucide="download" class="w-3.5 h-3.5"></i>
-                    <span>تنزيل الامتحان</span>
-                  </button>`
+                : (canManageItem(b)
+                    ? `<button type="button" class="item-edit-btn text-xs font-bold text-amber-700 hover:text-amber-800 flex items-center gap-1" data-kind="exam" data-id="${escapeHtml(b.id)}"><i data-lucide="paperclip" class="w-3.5 h-3.5 pointer-events-none"></i><span>${escapeHtml(bi('لا يوجد ملف — إرفاق ملف', 'אין קובץ — צירוף קובץ'))}</span></button>`
+                    : `<span class="text-xs font-semibold text-slate-400 flex items-center gap-1"><i data-lucide="file-x" class="w-3.5 h-3.5"></i>${escapeHtml(bi('لم يُرفع ملف بعد', 'טרם הועלה קובץ'))}</span>`)
               }
               ${!b.reviewed ? (isLoggedIn() ? `
                 <button type="button" data-bank-approve="${b.id}" class="bank-approve-btn text-xs font-semibold px-2.5 py-1 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition">
@@ -4603,10 +4629,9 @@
                     <i data-lucide="download" class="w-3.5 h-3.5"></i>
                     <span>تنزيل المادة</span>
                   </a></span>`
-                : `<button type="button" data-bank-download="${b.id}" class="bank-dl-btn text-xs font-bold text-brand-700 hover:text-brand-900 flex items-center gap-1">
-                    <i data-lucide="download" class="w-3.5 h-3.5"></i>
-                    <span>تنزيل المادة</span>
-                  </button>`
+                : (canManageItem(b)
+                    ? `<button type="button" class="item-edit-btn text-xs font-bold text-amber-700 hover:text-amber-800 flex items-center gap-1" data-kind="bank" data-id="${escapeHtml(b.id)}"><i data-lucide="paperclip" class="w-3.5 h-3.5 pointer-events-none"></i><span>${escapeHtml(bi('لا يوجد ملف — إرفاق ملف', 'אין קובץ — צירוף קובץ'))}</span></button>`
+                    : `<span class="text-xs font-semibold text-slate-400 flex items-center gap-1"><i data-lucide="file-x" class="w-3.5 h-3.5"></i>${escapeHtml(bi('لم يُرفع ملف بعد', 'טרם הועלה קובץ'))}</span>`)
               }
               <span class="text-[11px] text-slate-400">متاح للطاقم</span>
             </div>

@@ -168,29 +168,65 @@ function writeTable_(t, rows) {
 
 // ==================== نسخة مخزنة من البيانات (للسرعة) ====================
 
-function getAllData_() {
+// حد الخانة الواحدة في ذاكرة جوجل 100KB، فنقسّم البيانات إلى أجزاء صغيرة
+const CACHE_CHUNK = 30000;
+
+function cacheRead_() {
   const cache = CacheService.getScriptCache();
-  const hit = cache.get(CACHE_KEY);
-  if (hit) {
-    try {
-      return JSON.parse(hit);
-    } catch (e) {}
+  const head = cache.get(CACHE_KEY);
+  if (!head) return null;
+  const parts = head.split(':');
+  const stamp = parts[0];
+  const n = Number(parts[1]);
+  if (!stamp || !(n > 0)) return null;
+  const keys = [];
+  for (let i = 0; i < n; i++) keys.push(CACHE_KEY + '_' + stamp + '_' + i);
+  const got = cache.getAll(keys);
+  let json = '';
+  for (let i = 0; i < n; i++) {
+    const v = got[keys[i]];
+    if (v === undefined || v === null) return null;
+    json += v;
   }
+  try {
+    return JSON.parse(json);
+  } catch (e) {
+    return null;
+  }
+}
+
+function cacheWrite_(data) {
+  const cache = CacheService.getScriptCache();
+  try {
+    const json = JSON.stringify(data);
+    const stamp = String(Date.now()) + Math.floor(Math.random() * 1000);
+    const map = {};
+    let n = 0;
+    for (let i = 0; i < json.length; i += CACHE_CHUNK) {
+      map[CACHE_KEY + '_' + stamp + '_' + n] = json.slice(i, i + CACHE_CHUNK);
+      n++;
+    }
+    cache.putAll(map, CACHE_SECONDS + 60);
+    cache.put(CACHE_KEY, stamp + ':' + n, CACHE_SECONDS);
+  } catch (e) {
+    cache.remove(CACHE_KEY);
+  }
+}
+
+function getAllData_() {
+  const hit = cacheRead_();
+  if (hit) return hit;
   const data = {};
   COLLECTIONS.forEach(c => { data[c] = readTable_(c).rows; });
   data.settings = readSettings_();
-  try {
-    cache.put(CACHE_KEY, JSON.stringify(data), CACHE_SECONDS);
-  } catch (e) {}   // أكبر من حد التخزين: نعمل بدونه
+  cacheWrite_(data);
   return data;
 }
 
 function patchCache_(name, rows) {
-  const cache = CacheService.getScriptCache();
-  const hit = cache.get(CACHE_KEY);
-  if (!hit) return;
+  const d = cacheRead_();
+  if (!d) return;
   try {
-    const d = JSON.parse(hit);
     if (name === SETTINGS_SHEET) {
       const s = {};
       rows.forEach(r => { if (r.key !== undefined) s[String(r.key)] = r.value; });
@@ -200,9 +236,9 @@ function patchCache_(name, rows) {
     } else {
       return;
     }
-    cache.put(CACHE_KEY, JSON.stringify(d), CACHE_SECONDS);
+    cacheWrite_(d);
   } catch (e) {
-    cache.remove(CACHE_KEY);
+    CacheService.getScriptCache().remove(CACHE_KEY);
   }
 }
 
@@ -478,6 +514,7 @@ function sync_(me, req) {
   const settings = req.settings || {};
   Object.keys(settings).forEach(k => {
     if (SETTINGS_KEYS.indexOf(k) < 0) return;
+    if (k === 'fileLinks') return;   // روابط الملفات تُكتب فقط عند الرفع الفعلي إلى درايف (upload_)
     if (COORD_ONLY_SETTINGS.indexOf(k) >= 0 && !isC) {
       errors.push(k);
       return;
@@ -513,6 +550,12 @@ function filesFolder_() {
 function upload_(me, req) {
   const b64 = String(req.b64 || '');
   if (!b64) return { ok: false, error: 'empty' };
+  if (req.id && me.role !== 'coordinator') {
+    // ملف لامتحان أو ورقة عمل موجودة: لصاحبها أو للمركز فقط
+    const all = getAllData_();
+    const owned = (all.examItems || []).concat(all.bankItems || []).find(x => String(x.id) === String(req.id));
+    if (owned && String(owned.uploaderId || '') !== me.id) return { ok: false, error: 'forbidden' };
+  }
   if (b64.length * 0.75 > MAX_UPLOAD_MB * 1024 * 1024) return { ok: false, error: 'too_large' };
   const name = String(req.name || 'file').replace(/[\\/]/g, '_').slice(0, 150);
   const blob = Utilities.newBlob(Utilities.base64Decode(b64), String(req.mime || 'application/octet-stream'), name);
