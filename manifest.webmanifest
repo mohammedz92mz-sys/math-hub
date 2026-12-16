@@ -1,0 +1,19 @@
+{
+  "name": "פורטל צוות מתמטיקה — אורט אלהואשלה",
+  "short_name": "צוות מתמטיקה",
+  "description": "منظومة طاقم الرياضيات | ثانوية أورط الهواشلة — פורטל צוות מתמטיקה, תיכון אורט אלהואשלה",
+  "id": "./",
+  "start_url": "./?source=app",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "dir": "rtl",
+  "lang": "he",
+  "theme_color": "#2B435F",
+  "background_color": "#F6F7F9",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

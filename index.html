@@ -4,6 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#2B435F" />
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="צוות מתמטיקה">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <title>منظومة طاقم الرياضيات | ثانوية أورط الهواشلة</title>
   <meta name="google-site-verification" content="yrmrCsTvZvLJ1QfPeCLQFxG0RL5hqZycw-v-UvTKH6g" />
   <meta name="description" content="פורטל צוות המתמטיקה של תיכון מקיף אורט אלהואשלה (סמל מוסד 648279): הודעות רכז, פרוטוקולי ישיבות, פריסה שבועית ומאגר מבחנים. منظومة طاقم الرياضيات في ثانوية أورط الهواشلة.">
@@ -305,6 +311,12 @@
             <i data-lucide="moon" class="w-4 h-4 pointer-events-none"></i>
           </button>
         </div>
+
+        <!-- تثبيت التطبيق (يظهر فقط حين يمكن التثبيت) -->
+        <button id="installAppBtn" type="button" class="hidden w-full items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-bold bg-brand-700 text-white hover:bg-brand-800 min-h-[40px]">
+          <i data-lucide="smartphone" class="w-4 h-4 pointer-events-none"></i>
+          <span>התקנת האפליקציה | تثبيت التطبيق</span>
+        </button>
 
         <!-- Group 1: Main -->
         <div class="space-y-1">
@@ -6619,6 +6631,48 @@
     switchTab('dashboard');
     renderAll();
     if (API_URL) bootSync();
+  </script>
+  <script>
+    // ==================== تطبيق قابل للتثبيت (PWA) ====================
+    (function () {
+      const btn = document.getElementById('installAppBtn');
+      const standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+      const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      let deferred = null;
+      const show = () => { if (btn && !standalone) { btn.classList.remove('hidden'); btn.classList.add('flex'); } };
+      const hide = () => { if (btn) { btn.classList.add('hidden'); btn.classList.remove('flex'); } };
+
+      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+        window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+      }
+      window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; show(); });
+      window.addEventListener('appinstalled', () => { deferred = null; hide(); });
+      if (isIOS && !standalone) show();
+
+      if (btn) btn.addEventListener('click', async () => {
+        if (deferred) {
+          deferred.prompt();
+          try { await deferred.userChoice; } catch (e) {}
+          deferred = null;
+          hide();
+          return;
+        }
+        const ar = (typeof state !== 'undefined' && state.langMode === 'ar');
+        const title = ar ? 'تثبيت التطبيق على الآيفون' : 'התקנת האפליקציה באייפון';
+        const steps = ar
+          ? ['افتح الموقع في متصفح Safari.', 'اضغط زر المشاركة (مربع وسهم للأعلى) أسفل الشاشة.', 'اختر «إضافة إلى الشاشة الرئيسية» ثم «إضافة».']
+          : ['פתחו את האתר בדפדפן Safari.', 'הקישו על כפתור השיתוף (ריבוע עם חץ למעלה) בתחתית המסך.', 'בחרו «הוספה למסך הבית» ואז «הוסף».'];
+        if (typeof openModal === 'function') {
+          openModal(`
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 class="text-base font-bold text-slate-900">${title}</h3>
+              <button type="button" class="close-modal-btn p-2 rounded-lg hover:bg-slate-100" aria-label="close"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <ol class="pt-4 space-y-3 text-sm text-slate-700 list-decimal pr-5">${steps.map(x => `<li>${x}</li>`).join('')}</ol>`);
+          if (window.lucide) lucide.createIcons();
+        }
+      });
+    })();
   </script>
 </body>
 </html>
