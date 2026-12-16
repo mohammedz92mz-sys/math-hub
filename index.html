@@ -612,16 +612,11 @@
             <h2 id="weeklyMainTitle" class="text-lg font-bold text-slate-900">ماذا نعلّم هذا الأسبوع؟ | פריסה שבועית</h2>
             <p id="weeklyMainSubtitle" class="text-xs text-slate-500 mt-0.5">اختر الصف ثم المستوى لفتح نموذج التوثيق الأسبوعي الكبير (كتابة، حفظ، تعديل) وإرفاق ملفات جانبية لتنزيلها لباقي المعلمين | בחר שכבה ורמה לפתיחת טופס התכנון השבועי וצירוף קבצים</p>
           </div>
-          <div class="flex flex-wrap items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
-            <button type="button" data-week="w14" class="week-btn px-3 py-1.5 rounded-lg text-xs font-bold transition bg-white text-brand-800 shadow-sm">
-              الأسبوع 14 (13–17/12)
-            </button>
-            <button type="button" data-week="w15" class="week-btn px-3 py-1.5 rounded-lg text-xs font-bold transition text-slate-600 hover:text-slate-900">
-              الأسبوع 15 (20–24/12)
-            </button>
-            <button type="button" data-week="w16" class="week-btn px-3 py-1.5 rounded-lg text-xs font-bold transition text-slate-600 hover:text-slate-900">
-              الأسبوع 16 (27–31/12)
-            </button>
+          <div id="weekNav" class="flex flex-wrap items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
+            <button type="button" id="weekPrevBtn" class="p-1.5 rounded-lg text-slate-600 hover:bg-white" aria-label="previous week"><i data-lucide="chevron-right" class="w-4 h-4 pointer-events-none"></i></button>
+            <select id="weekSelect" class="rounded-lg border-0 bg-white px-2 py-1.5 text-xs font-bold text-brand-800 shadow-sm"></select>
+            <button type="button" id="weekNextBtn" class="p-1.5 rounded-lg text-slate-600 hover:bg-white" aria-label="next week"><i data-lucide="chevron-left" class="w-4 h-4 pointer-events-none"></i></button>
+            <button type="button" id="weekTodayBtn" class="px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:bg-white">هذا الأسبوع | השבוע</button>
           </div>
         </div>
 
@@ -2502,10 +2497,61 @@
 
     function weekNum(w) { return Number(String(w || '').replace(/\D/g, '')) || 0; }
 
+    // أسابيع السنة الدراسية تُحسب من التاريخ: الأسبوع 14 يبدأ الأحد 13/12/2026
+    const SCHOOL_WEEKS = (() => {
+      const base = new Date(2026, 11, 13);
+      const out = [];
+      for (let n = 1; n <= 41; n++) {
+        const sun = new Date(base.getFullYear(), base.getMonth(), base.getDate() + (n - 14) * 7);
+        const thu = new Date(sun.getFullYear(), sun.getMonth(), sun.getDate() + 4);
+        const dd = d => String(d.getDate());
+        const mm = d => String(d.getMonth() + 1);
+        const range = sun.getMonth() === thu.getMonth()
+          ? `${dd(sun)}–${dd(thu)}/${mm(thu)}`
+          : `${dd(sun)}/${mm(sun)}–${dd(thu)}/${mm(thu)}`;
+        out.push({ key: 'w' + n, n, sun, range });
+      }
+      return out;
+    })();
+
     function weekLabelOf(w) {
-      const btn = document.querySelector(`.week-btn[data-week="${w}"]`);
-      return btn ? btn.textContent.trim().replace(/\s+/g, ' ') : String(w || '');
+      const wk = SCHOOL_WEEKS.find(x => x.key === w);
+      if (!wk) return String(w || '');
+      const r = '\u2066' + wk.range + '\u2069';   // التاريخ يُقرأ من اليسار لليمين دائمًا
+      return bi(`الأسبوع ${wk.n} (${r})`, `שבוע ${wk.n} (${r})`);
     }
+
+    function currentWeekKey() {
+      const t = todayMidnight();
+      let cur = SCHOOL_WEEKS[0];
+      SCHOOL_WEEKS.forEach(w => { if (w.sun <= t) cur = w; });
+      return cur.key;
+    }
+
+    function renderWeekNav() {
+      const sel = document.getElementById('weekSelect');
+      if (!sel) return;
+      const curKey = currentWeekKey();
+      sel.innerHTML = SCHOOL_WEEKS.map(w => `<option value="${w.key}" ${w.key === state.activeWeek ? 'selected' : ''}>${escapeHtml(weekLabelOf(w.key))}${w.key === curKey ? ' •' : ''}</option>`).join('');
+      const i = SCHOOL_WEEKS.findIndex(w => w.key === state.activeWeek);
+      document.getElementById('weekPrevBtn').disabled = i <= 0;
+      document.getElementById('weekNextBtn').disabled = i >= SCHOOL_WEEKS.length - 1;
+      const todayBtn = document.getElementById('weekTodayBtn');
+      todayBtn.classList.toggle('hidden', state.activeWeek === curKey);
+    }
+
+    function setActiveWeek(w) {
+      if (!SCHOOL_WEEKS.some(x => x.key === w)) return;
+      state.activeWeek = w;
+      saveState();
+      renderKPIs();
+      renderWeeklyBoard();
+      renderHespek();
+      if (window.lucide) lucide.createIcons();
+      applyFullDOMLanguagePass(document.body);
+    }
+
+    let weekInitDone = false;
 
     function renderHespek() {
       state.syllabusProgress = Array.isArray(state.syllabusProgress) ? state.syllabusProgress : [];
@@ -3557,12 +3603,11 @@
         'בחר שכבה ורמה לפתיחת טופס התכנון השבועי הגדול (כתיבה, שמירה ועריכה) וצירוף קבצים להורדה לכלל המורים'
       );
 
-      document.querySelectorAll('.week-btn').forEach(btn => {
-        const active = btn.dataset.week === state.activeWeek;
-        btn.className = active
-          ? 'week-btn px-3 py-1.5 rounded-lg text-xs font-bold transition bg-white text-brand-800 shadow-sm'
-          : 'week-btn px-3 py-1.5 rounded-lg text-xs font-bold transition text-slate-600 hover:text-slate-900';
-      });
+      if (!weekInitDone) {
+        weekInitDone = true;
+        state.activeWeek = currentWeekKey();   // يفتح دائمًا على الأسبوع الحالي
+      }
+      renderWeekNav();
 
       const grades = [
         { id: '9', ar: 'الصف التاسع', he: "כיתה ט'", badge: 'חט"ב' },
@@ -6055,17 +6100,16 @@
     document.getElementById('openMobilityModalBtn').addEventListener('click', openNewMobilityModal);
     document.getElementById('openErrorModalBtn').addEventListener('click', openNewErrorModal);
 
-    document.querySelectorAll('.week-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        state.activeWeek = btn.dataset.week;
-        saveState();
-        renderKPIs();
-        renderWeeklyBoard();
-        renderHespek();
-        if (window.lucide) lucide.createIcons();
-        applyFullDOMLanguagePass(document.body);
-      });
+    document.getElementById('weekSelect').addEventListener('change', e => setActiveWeek(e.target.value));
+    document.getElementById('weekPrevBtn').addEventListener('click', () => {
+      const i = SCHOOL_WEEKS.findIndex(w => w.key === state.activeWeek);
+      if (i > 0) setActiveWeek(SCHOOL_WEEKS[i - 1].key);
     });
+    document.getElementById('weekNextBtn').addEventListener('click', () => {
+      const i = SCHOOL_WEEKS.findIndex(w => w.key === state.activeWeek);
+      if (i < SCHOOL_WEEKS.length - 1) setActiveWeek(SCHOOL_WEEKS[i + 1].key);
+    });
+    document.getElementById('weekTodayBtn').addEventListener('click', () => setActiveWeek(currentWeekKey()));
 
     // Weekly grade/level selection handled via delegated listeners below
 
