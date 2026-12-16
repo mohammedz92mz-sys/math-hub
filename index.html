@@ -2042,6 +2042,55 @@
       return !!getActiveUser();
     }
 
+    // ===== الصلاحيات (نفس قواعد الخادم) =====
+    function ownerStamp() {
+      const u = getActiveUser();
+      return u ? { createdBy: u.id, createdByName: u.name } : {};
+    }
+
+    // ما أضافه المعلم يعدّله ويحذفه هو، والمركز يعدّل كل شيء
+    function canEditOwned(item) {
+      const u = getActiveUser();
+      if (!u || !item) return false;
+      return u.role === 'coordinator' || String(item.createdBy || '') === u.id;
+    }
+
+    function canToggleTask(t) {
+      const u = getActiveUser();
+      return !!u && (canEditOwned(t) || String(t.ownerId || '') === u.id);
+    }
+
+    function canEditProto(proto) {
+      const u = getActiveUser();
+      if (!u) return false;
+      if (!proto) return true;   // بروتوكول جديد: أي معلم يكتبه ويصبح صاحبه
+      return canEditOwned(proto);
+    }
+
+    // هل يعلّم المستخدم صفًا في هذه الطبقة وهذا المسار؟
+    function teachesLevel(u, grade, track) {
+      const classes = Array.isArray(u && u.classes) ? u.classes : [];
+      const g = String(grade || '');
+      const units = (String(track || '').match(/(\d)\s*وحدات/) || [])[1];
+      return classes.some(c => {
+        const str = String(c || '');
+        const code = (str.match(/(?:^|\D)(9\d\d|1[0-2]\d\d)(?:\D|$)/) || [])[1];
+        if (!code) return false;
+        const cg = code.length === 3 ? '9' : code.slice(0, 2);
+        if (cg !== g) return false;
+        if (g === '9') return true;
+        const cu = (str.match(/\((\d)\s*وحدات\)/) || [])[1];
+        return !!units && cu === units;
+      });
+    }
+
+    function canEditPlan(plan) {
+      const u = getActiveUser();
+      if (!u || !plan) return false;
+      if (u.role === 'coordinator') return true;
+      return String(plan.teacherId || '') === u.id || teachesLevel(u, plan.grade, plan.track || plan.levelKey);
+    }
+
     function requireLogin() {
       if (!isLoggedIn()) {
         showToast(bi('وضع الزائر للعرض فقط — سجّل دخولك للتعديل', 'מצב אורח לצפייה בלבד — היכנס למערכת כדי לערוך'), 'slate');
@@ -2919,7 +2968,7 @@
       const taskList = document.getElementById('actionItemsList');
       const dashCanEdit = isLoggedIn();
       taskList.innerHTML = state.actionItems.map(t => `
-        <div data-task-id="${t.id}" class="${dashCanEdit ? 'task-row cursor-pointer' : 'cursor-default'} flex items-start justify-between gap-2.5 p-2.5 rounded-lg border transition ${t.done ? 'bg-slate-50 border-slate-100 opacity-70' : 'bg-white border-slate-200 ' + (dashCanEdit ? 'hover:border-brand-300' : '')}">
+        <div data-task-id="${t.id}" class="${dashCanEdit && canToggleTask(t) ? 'task-row cursor-pointer' : 'cursor-default'} flex items-start justify-between gap-2.5 p-2.5 rounded-lg border transition ${t.done ? 'bg-slate-50 border-slate-100 opacity-70' : 'bg-white border-slate-200 ' + (dashCanEdit ? 'hover:border-brand-300' : '')}">
           <div class="flex items-start gap-2.5">
             <div class="mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 ${t.done ? 'bg-brand-600 border-brand-600 text-white' : 'border-slate-300 bg-white'}">
               ${t.done ? '<i data-lucide="check" class="w-3 h-3"></i>' : ''}
@@ -3349,8 +3398,13 @@
           updatedAt: new Date().toLocaleDateString('en-GB'),
           attachments: []
         };
-        state.weeklyPlans[weekKey].push(plan);
-        saveState();
+        // تُحفظ الخطة الجديدة فقط إذا كان المستخدم يعلّم هذه الطبقة وهذا المسار
+        if (canEditPlan(plan)) {
+          state.weeklyPlans[weekKey].push(plan);
+          saveState();
+        } else {
+          plan.teacherId = '';
+        }
       }
       if (!Array.isArray(plan.attachments)) plan.attachments = [];
       return plan;
@@ -3494,7 +3548,7 @@
 
       // Both Grade and Level selected -> show Large Editable Form + Side Attachments Panel
       const plan = ensureWeeklyPlan(state.activeWeek, selGrade, selLevel);
-      const canEdit = isLoggedIn();
+      const canEdit = canEditPlan(plan);   // معلمو هذه الطبقة وهذا المسار، والمركز
       const isEditing = canEdit && state.weeklyEditMode !== false;
       const statusMeta = {
         on_track: { label: bi('على الخطة (أخضر)', 'בזמן (ירוק)'), cls: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
@@ -3782,7 +3836,8 @@
       const board = document.getElementById('protocolWhiteboard');
       const existingProto = getProtocolForWeek(week.id);
       const isCoord = isCoordinator();
-      const canEdit = isLoggedIn();
+      const loggedIn = isLoggedIn();
+      const canEdit = canEditProto(existingProto);   // صاحب البروتوكول أو المركز (أو بروتوكول جديد)
 
       // If empty week -> open directly in big editable form only when logged in; guests always view read-only
       const isEditing = canEdit && (!existingProto || state.protoEditMode === true);
@@ -3850,7 +3905,7 @@
                     <span>${escapeHtml(bi('تنزيل للمعلمين', 'הורדה למורים'))}</span>
                   </button>`
               }
-              ${canEdit ? `
+              ${(canEdit || (user && att.uploaderId === user.id)) ? `
               <button type="button" data-del-proto-att="${escapeHtml(att.id)}" data-proto-week="${escapeHtml(week.id)}" class="del-proto-att-btn p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition" title="حذف الملف">
                 <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
               </button>
@@ -3884,9 +3939,9 @@
               return `
                 <label class="flex items-center justify-between gap-2 p-2.5 rounded-xl border transition ${
                   isPresent ? 'bg-emerald-50/80 border-emerald-200' : 'bg-white border-slate-200'
-                } ${isCoord ? 'cursor-pointer hover:border-brand-400' : 'cursor-default'}">
+                } ${canEdit ? 'cursor-pointer hover:border-brand-400' : 'cursor-default'}">
                   <div class="flex items-center gap-2">
-                    <input type="checkbox" data-attend-week="${week.id}" data-attend-user="${u.id}" class="attend-check-input w-4 h-4 accent-emerald-600 rounded" ${isPresent ? 'checked' : ''} ${isCoord ? '' : 'disabled'} />
+                    <input type="checkbox" data-attend-week="${week.id}" data-attend-user="${u.id}" class="attend-check-input w-4 h-4 accent-emerald-600 rounded" ${isPresent ? 'checked' : ''} ${canEdit ? '' : 'disabled'} />
                     <div>
                       <div class="text-xs font-bold text-slate-900">${escapeHtml(u.name)}</div>
                       <div class="text-[10px] text-slate-500">${u.role === 'coordinator' ? bi('مركز', 'רכז') : bi('معلم', 'מורה')}</div>
@@ -4023,7 +4078,7 @@
                               <p class="text-sm text-slate-800 font-medium leading-relaxed">${escapeHtml(txt)}</p>
                             </div>
                           </div>
-                          ${canEdit ? `
+                          ${loggedIn ? `
                           <button type="button" data-promote-idx="${idx}" data-promote-week="${proto.weekId}" class="promote-task-btn no-print shrink-0 text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-brand-700 hover:text-white text-slate-600 transition flex items-center gap-1">
                             <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i>
                             <span>${escapeHtml(bi('حوّل لمهمة', 'המר למשימה'))}</span>
@@ -4054,7 +4109,7 @@
                       <div class="h-full bg-emerald-500 rounded-full transition-all" style="width:${ackPct}%"></div>
                     </div>
                   </div>
-                  ${canEdit ? `
+                  ${loggedIn ? `
                   <button type="button" data-ack-week="${proto.weekId}" class="ack-proto-btn px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition ${
                     ackedByMe
                       ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
@@ -4084,7 +4139,7 @@
               <span class="text-xs font-extrabold px-2.5 py-1 rounded-full bg-brand-50 text-brand-800">${atts.length}</span>
             </div>
 
-            ${canEdit ? `
+            ${loggedIn ? `
             <label for="directProtoFileInput" class="block cursor-pointer p-4 rounded-xl border-2 border-dashed border-brand-300 bg-brand-50/40 hover:bg-brand-50 transition text-center space-y-1.5">
               <div class="w-9 h-9 rounded-full bg-white text-brand-700 shadow-sm mx-auto flex items-center justify-center">
                 <i data-lucide="upload-cloud" class="w-5 h-5"></i>
@@ -4398,7 +4453,7 @@
                           <div class="flex items-center gap-2">
                             <span class="text-xs font-extrabold px-2.5 py-0.5 rounded-full ${badgeCls} ltr-num">${escapeHtml(bi('معدل', 'ממוצע'))}: ${l.avg}</span>
                             <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-white border border-slate-200 text-slate-700 ltr-num">${escapeHtml(bi('نجاح', 'עוברים'))}: ${l.passPct}%</span>
-                            ${isLoggedIn() ? `
+                            ${canEditOwned(l) ? `
                             <button type="button" data-del-radar="${escapeHtml(l.id)}" class="del-radar-btn p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition" title="حذف">
                               <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                             </button>
@@ -4614,7 +4669,7 @@
                   <div class="pt-2 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-xs">
                     <div class="flex items-center gap-2">
                       <span class="font-bold text-slate-700">${escapeHtml(bi('الميكود:', 'מיקוד:'))} <span class="text-brand-800 ltr-num">${b.syllabusPct}%</span></span>
-                      ${isLoggedIn() ? `
+                      ${canEditOwned(b) ? `
                       <button type="button" data-cycle-matkonet="${escapeHtml(b.id)}" class="cycle-matkonet-btn text-[11px] font-bold px-2 py-0.5 rounded-full ${mStatus.cls} hover:opacity-80 transition">
                         ${escapeHtml(bi('الماتكونت: ', 'מתכונת: '))}${escapeHtml(bi(mStatus.ar, mStatus.he))}
                       </button>
@@ -4624,7 +4679,7 @@
                       </span>
                       `}
                     </div>
-                    ${isLoggedIn() ? `
+                    ${canEditOwned(b) ? `
                     <button type="button" data-edit-bagrut="${escapeHtml(b.id)}" class="edit-bagrut-btn px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-brand-700 hover:text-white text-slate-700 text-[11px] font-bold transition flex items-center gap-1">
                       <i data-lucide="sliders-horizontal" class="w-3 h-3"></i>
                       <span>${escapeHtml(bi('تحديث المؤشر', 'עדכן נתונים'))}</span>
@@ -4741,7 +4796,7 @@
             <td class="py-2.5 px-3 text-xs font-semibold text-brand-800">${escapeHtml(m.type)}</td>
             <td class="py-2.5 px-3 text-xs text-slate-600">${escapeHtml(m.plan)}</td>
             <td class="py-2.5 px-3">
-              ${isLoggedIn() ? `
+              ${isCoordinator() ? `
               <button type="button" data-mob-id="${m.id}" class="mob-status-btn text-[11px] font-bold px-2.5 py-1 rounded-full ${stCls}" title="اضغط لتغيير الحالة">
                 ${escapeHtml(m.status)}
               </button>
@@ -5265,7 +5320,8 @@
           owner: ownerObj ? ownerObj.name : me.name,
           ownerId,
           due: document.getElementById('tDue').value.trim(),
-          done: false
+          done: false,
+          ...ownerStamp()
         });
         saveState();
         renderAll();
@@ -5324,6 +5380,10 @@
       const user = getActiveUser();
       const { month, week } = getSelectedWeekObj();
       const existing = getProtocolForWeek(week.id);
+      if (existing && !canEditProto(existing)) {
+        showToast(bi('تعديل البروتوكول لكاتبه وللمركز فقط', 'עריכת הפרוטוקול לכותב ולרכז בלבד'), 'amber');
+        return;
+      }
       const decText = existing
         ? existing.decisions.map(d => (typeof d === 'string' ? d : d.text)).join('\n')
         : '';
@@ -5403,7 +5463,8 @@
           totalTeachers: existing ? existing.totalTeachers : 8,
           decisions: decisions.length ? decisions : [{ text: 'تمت مناقشة التقدم الأسبوعي في المنهاج.', tag: 'بيداغوجيا' }],
           tip: document.getElementById('pTip').value.trim(),
-          attachments: newAtts
+          attachments: newAtts,
+          ...(existing && existing.createdBy ? { createdBy: existing.createdBy, createdByName: existing.createdByName } : (existing ? {} : ownerStamp()))
         };
 
         if (existing) {
@@ -5633,7 +5694,8 @@
           track: document.getElementById('mTrack').value.trim(),
           type: document.getElementById('mType').value,
           plan: document.getElementById('mPlan').value.trim(),
-          status: 'قيد المتابعة'
+          status: 'قيد المتابعة',
+          ...ownerStamp()
         });
         saveState();
         renderPedagogy();
@@ -5674,7 +5736,8 @@
           id: 'e-' + Date.now(),
           topic: document.getElementById('eTopic').value.trim(),
           error: document.getElementById('eErr').value.trim(),
-          remedy: document.getElementById('eRem').value.trim()
+          remedy: document.getElementById('eRem').value.trim(),
+          ...ownerStamp()
         });
         saveState();
         renderPedagogy();
@@ -5797,7 +5860,8 @@
           weakTopic,
           needHelpCount,
           teacher: activeU ? activeU.name : bi('معلم الطاقم', 'מורה בצוות'),
-          date: new Date().toLocaleDateString('en-GB')
+          date: new Date().toLocaleDateString('en-GB'),
+          ...ownerStamp()
         });
         saveState();
         renderRadarSection();
@@ -5862,6 +5926,10 @@
         const activeU = getActiveUser();
 
         let existing = getProtocolForWeek(weekId);
+        if (existing && !canEditProto(existing)) {
+          showToast(bi('تعديل البروتوكول لكاتبه وللمركز فقط', 'עריכת הפרוטוקול לכותב ולרכז בלבד'), 'amber');
+          return;
+        }
         const decisions = rawLines.map(line => ({ tag: 'قرار', text: line }));
         if (existing) {
           existing.title = titleVal;
@@ -5880,7 +5948,8 @@
             tip: tipVal,
             attendedIds: state.users.map(u => u.id),
             ackedBy: activeU ? [activeU.id] : [],
-            attachments: []
+            attachments: [],
+            ...ownerStamp()
           });
         }
         state.protoEditMode = false;
@@ -5895,7 +5964,7 @@
         const planId = e.target.dataset.planId;
         const list = state.weeklyPlans[state.activeWeek] || [];
         const plan = list.find(p => p.id === planId);
-        if (!plan) return;
+        if (!plan || !canEditPlan(plan)) return;
         const activeU = getActiveUser();
         plan.topic = (document.getElementById('wfTopic').value || '').trim();
         plan.status = document.getElementById('wfStatus').value;
@@ -5954,11 +6023,10 @@
 
     document.body.addEventListener('change', e => {
       if (e.target && e.target.classList.contains('attend-check-input')) {
-        if (!isCoordinator()) return;
         const weekId = e.target.dataset.attendWeek;
         const userId = e.target.dataset.attendUser;
         const proto = getProtocolForWeek(weekId);
-        if (!proto) return;
+        if (!proto || !canEditProto(proto)) return;
         proto.attendedIds = proto.attendedIds || [];
         const idx = proto.attendedIds.indexOf(userId);
         if (e.target.checked && idx === -1) {
@@ -5989,7 +6057,7 @@
         const planId = e.target.dataset.planId;
         const list = state.weeklyPlans[state.activeWeek] || [];
         const plan = list.find(p => p.id === planId);
-        if (!plan) return;
+        if (!plan || !canEditPlan(plan)) return;
         const activeU = getActiveUser();
         plan.attachments = plan.attachments || [];
         files.forEach(f => {
@@ -6002,6 +6070,7 @@
             type: fType,
             size: formatBytes(f.size),
             uploaderName: activeU ? activeU.name : 'معلم الطاقم',
+            uploaderId: activeU ? activeU.id : '',
             date: new Date().toLocaleDateString('en-GB')
           });
         });
@@ -6034,7 +6103,8 @@
             tip: '',
             attendedIds: state.users.map(u => u.id),
             ackedBy: activeU ? [activeU.id] : [],
-            attachments: []
+            attachments: [],
+            ...ownerStamp()
           };
           state.protocols.unshift(proto);
         }
@@ -6043,7 +6113,8 @@
           const attId = 'att-' + Date.now() + '-' + Math.floor(Math.random() * 1000);
           trackUpload(attId, f);
           const fType = f.type.startsWith('image/') ? 'image' : f.name.toLowerCase().endsWith('.pdf') ? 'pdf' : 'word';
-          proto.attachments.unshift({ id: attId, name: f.name, type: fType, size: formatBytes(f.size) });
+          const upU = getActiveUser();
+          proto.attachments.unshift({ id: attId, name: f.name, type: fType, size: formatBytes(f.size), uploaderId: upU ? upU.id : '', uploaderName: upU ? upU.name : '' });
         });
         saveState();
         renderProtocolsView();
@@ -6118,7 +6189,7 @@
       if (cycleMatBtn) {
         if (!requireLogin()) return;
         const b = (state.bagrutReadiness || []).find(x => x.id === cycleMatBtn.dataset.cycleMatkonet);
-        if (b) {
+        if (b && canEditOwned(b)) {
           const order = ['pending', 'scheduled', 'done'];
           b.matkonetStatus = order[(order.indexOf(b.matkonetStatus) + 1) % order.length];
           saveState();
@@ -6240,7 +6311,9 @@
         const attId = delProtoAttBtn.dataset.delProtoAtt;
         const wId = delProtoAttBtn.dataset.protoWeek;
         const proto = getProtocolForWeek(wId);
-        if (proto && Array.isArray(proto.attachments)) {
+        const meU = getActiveUser();
+        const target = proto && Array.isArray(proto.attachments) ? proto.attachments.find(a => a.id === attId) : null;
+        if (target && (canEditProto(proto) || (meU && target.uploaderId === meU.id))) {
           proto.attachments = proto.attachments.filter(a => a.id !== attId);
           saveState();
           renderProtocolsView();
@@ -6336,7 +6409,7 @@
         const planId = delWeeklyAttBtn.dataset.planId;
         const list = state.weeklyPlans[state.activeWeek] || [];
         const plan = list.find(p => p.id === planId);
-        if (plan && Array.isArray(plan.attachments)) {
+        if (plan && canEditPlan(plan) && Array.isArray(plan.attachments)) {
           plan.attachments = plan.attachments.filter(a => a.id !== attId);
           saveState();
           renderWeeklyBoard();
@@ -6531,7 +6604,8 @@
             owner: me.name,
             ownerId: me.id,
             due: proto.date,
-            done: false
+            done: false,
+            ...ownerStamp()
           });
           saveState();
           renderAll();
@@ -6561,7 +6635,7 @@
         if (!requireLogin()) return;
         const id = taskRow.dataset.taskId;
         const t = state.actionItems.find(x => x.id === id);
-        if (t) {
+        if (t && canToggleTask(t)) {
           t.done = !t.done;
           saveState();
           renderAll();
@@ -6690,7 +6764,7 @@
       if (mobBtn) {
         if (!requireLogin()) return;
         const m = state.mobilityRecords.find(x => x.id === mobBtn.dataset.mobId);
-        if (m) {
+        if (m && isCoordinator()) {
           const order = ['قيد المتابعة', 'يحتاج تدخلاً', 'تم الاعتماد'];
           m.status = order[(order.indexOf(m.status) + 1) % order.length];
           saveState();

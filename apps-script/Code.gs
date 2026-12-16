@@ -403,6 +403,92 @@ function mergeOwnAck_(curList, newList, myId) {
   return out;
 }
 
+// الأقسام المشتركة: كل معلم يضيف، ويعدّل ويحذف ما أضافه هو، والمركز يعدّل كل شيء
+const OWNED_COLLECTIONS = ['actionItems', 'examRadarLogs', 'bagrutReadiness', 'commonErrors', 'mobilityRecords'];
+
+function isOwner_(cur, me) {
+  return !!cur && String(cur.createdBy || '') === me.id;
+}
+
+function keepOwner_(item, cur) {
+  const next = Object.assign({}, item);
+  if (cur && cur.createdBy) {
+    next.createdBy = cur.createdBy;
+    next.createdByName = cur.createdByName;
+  } else {
+    delete next.createdBy;
+    delete next.createdByName;
+  }
+  return next;
+}
+
+// مرفقات بروتوكول لا يملكه المعلم: يضيف ملفاته ويحذفها فقط، وملفات غيره تبقى كما هي
+function mergeOwnAttachments_(curList, newList, me) {
+  curList = Array.isArray(curList) ? curList : [];
+  newList = Array.isArray(newList) ? newList : [];
+  const byId = {};
+  curList.forEach(a => { if (a && a.id !== undefined) byId[String(a.id)] = a; });
+  const out = [];
+  const used = {};
+  newList.forEach(a => {
+    if (!a || a.id === undefined) return;
+    const id = String(a.id);
+    const old = byId[id];
+    if (old && String(old.uploaderId || '') !== me.id) { out.push(old); used[id] = 1; return; }
+    out.push(Object.assign({}, a, { uploaderId: me.id, uploaderName: me.name }));
+    used[id] = 1;
+  });
+  curList.forEach(a => {
+    if (!a || a.id === undefined) return;
+    const id = String(a.id);
+    if (!used[id] && String(a.uploaderId || '') !== me.id) out.push(a);
+  });
+  return out;
+}
+
+// هل يعلّم المعلم صفًا في هذه الطبقة وهذا المسار؟ (من قائمة صفوفه في حسابه)
+function teachesLevel_(me, grade, track) {
+  const classes = Array.isArray(me.classes) ? me.classes : [];
+  const g = String(grade || '');
+  const units = (String(track || '').match(/(\d)\s*وحدات/) || [])[1];
+  return classes.some(c => {
+    const s = String(c || '');
+    const code = (s.match(/(?:^|\D)(9\d\d|1[0-2]\d\d)(?:\D|$)/) || [])[1];
+    if (!code) return false;
+    const cg = code.length === 3 ? '9' : code.slice(0, 2);
+    if (cg !== g) return false;
+    if (g === '9') return true;
+    const cu = (s.match(/\((\d)\s*وحدات\)/) || [])[1];
+    return !!units && cu === units;
+  });
+}
+
+function canPlan_(me, plan) {
+  if (!plan) return false;
+  return String(plan.teacherId || '') === me.id || teachesLevel_(me, plan.grade, plan.track || plan.levelKey);
+}
+
+// الخطة الأسبوعية: كل معلم يعدّل خطط الطبقات والمسارات التي يعلّمها فقط
+function mergeWeeklyPlans_(curDict, incoming, me) {
+  curDict = (curDict && typeof curDict === 'object') ? curDict : {};
+  const out = {};
+  Object.keys(incoming || {}).forEach(week => {
+    const curList = Array.isArray(curDict[week]) ? curDict[week] : [];
+    const inList = Array.isArray(incoming[week]) ? incoming[week] : [];
+    const result = curList.map(cp => {
+      const np = inList.find(p => p && String(p.id) === String(cp.id));
+      if (!np || !canPlan_(me, cp)) return cp;
+      return Object.assign({}, np, { id: cp.id, grade: cp.grade, track: cp.track, levelKey: cp.levelKey, teacherId: cp.teacherId });
+    });
+    inList.forEach(np => {
+      if (!np || curList.some(cp => String(cp.id) === String(np.id))) return;
+      if (teachesLevel_(me, np.grade, np.track || np.levelKey)) result.push(Object.assign({}, np, { teacherId: me.id }));
+    });
+    out[week] = result;
+  });
+  return out;
+}
+
 /** يعيد الصف الجديد بعد تطبيق الصلاحيات، أو null إذا كان التعديل غير مسموح. */
 function applyRule_(c, me, isC, cur, raw) {
   const item = clean_(raw);
@@ -410,7 +496,8 @@ function applyRule_(c, me, isC, cur, raw) {
     if (!isC && item.id !== me.id) return null;
     if (!cur && !isC) return null;
     const next = Object.assign({}, cur || { id: item.id, active: true });
-    const fields = isC ? ['username', 'name', 'title', 'role', 'classes', 'tracks', 'active'] : ['name', 'title', 'classes', 'tracks'];
+    // الاسم واللقب والصفوف والمسار بيانات رسمية يحددها المركز؛ المعلم يغيّر كلمة مروره ومفكرته فقط
+    const fields = isC ? ['username', 'name', 'title', 'role', 'classes', 'tracks', 'active'] : [];
     fields.forEach(k => {
       if (k in item) next[k] = item[k];
     });
@@ -432,16 +519,29 @@ function applyRule_(c, me, isC, cur, raw) {
     return next;
   }
   if (c === 'protocols') {
-    if (isC) return item;
-    const next = Object.assign({}, cur || {}, item);
-    if (cur) {
-      ['attendedIds', 'attendance', 'totalTeachers'].forEach(k => {
-        if (k in cur) next[k] = cur[k];
-        else delete next[k];
-      });
-      next.ackedBy = mergeOwnAck_(cur.ackedBy, item.ackedBy, me.id);
-    }
+    // من كتب البروتوكول يعدّله (ومعه الحضور)، والمركز؛ الباقون يؤكدون الاطلاع ويرفقون ملفاتهم فقط
+    if (!cur) return Object.assign({}, item, { createdBy: me.id, createdByName: me.name });
+    if (isC || isOwner_(cur, me)) return keepOwner_(item, cur);
+    const next = Object.assign({}, cur);
+    next.ackedBy = mergeOwnAck_(cur.ackedBy, item.ackedBy, me.id);
+    next.attachments = mergeOwnAttachments_(cur.attachments, item.attachments, me);
     return next;
+  }
+  if (OWNED_COLLECTIONS.indexOf(c) >= 0) {
+    if (!cur) {
+      const created = Object.assign({}, item, { createdBy: me.id, createdByName: me.name });
+      if (c === 'mobilityRecords' && !isC) created.status = 'قيد المتابعة';   // اقتراح ينتظر اعتماد المركز
+      return created;
+    }
+    if (isC) return keepOwner_(item, cur);
+    if (c === 'mobilityRecords') return null;
+    if (isOwner_(cur, me)) return keepOwner_(item, cur);
+    if (c === 'actionItems' && String(cur.ownerId || '') === me.id) {
+      const next = Object.assign({}, cur);
+      if ('done' in item) next.done = !!item.done;   // المكلَّف بالمهمة يعلّمها منجزة فقط
+      return next;
+    }
+    return null;
   }
   if (c === 'examItems' || c === 'bankItems') {
     // مادة جديدة تُسجَّل باسم من رفعها؛ التعديل لصاحبها أو للمركز، وغيرهما يعتمد المراجعة فقط
@@ -469,7 +569,8 @@ function canDelete_(c, me, isC, cur) {
   if (c === 'announcements' || c === 'protocols') return isC;
   if (c === 'directMessages') return cur.fromId === me.id || cur.toId === me.id;
   if (c === 'examItems' || c === 'bankItems') return isC || String(cur.uploaderId || '') === me.id;
-  return true;
+  if (OWNED_COLLECTIONS.indexOf(c) >= 0) return isC || isOwner_(cur, me);
+  return isC;
 }
 
 function sync_(me, req) {
@@ -520,6 +621,7 @@ function sync_(me, req) {
       return;
     }
     let value = settings[k];
+    if (k === 'weeklyPlans' && !isC) value = mergeWeeklyPlans_(readSettings_()[k], value, me);
     if (DICT_SETTINGS.indexOf(k) >= 0) {
       const cur = readSettings_()[k];
       value = Object.assign({}, (cur && typeof cur === 'object') ? cur : {}, value || {});

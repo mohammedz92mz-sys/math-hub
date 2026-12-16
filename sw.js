@@ -1,5 +1,5 @@
 // يحفظ واجهة الموقع على الجهاز لتفتح بسرعة. البيانات نفسها (Apps Script) لا تُحفظ هنا أبدًا.
-const VERSION = 'v5';
+const VERSION = 'v6';
 const SHELL = 'shell-' + VERSION;
 const ASSETS = ['./', './index.html', './styles.css', './logo.png', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
