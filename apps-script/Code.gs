@@ -53,7 +53,10 @@ function handle_(req) {
     if (action === 'login') return out_(login_(req));
 
     const me = userFromToken_(req.token);
-    if (action === 'state') return out_(getState_(me));
+    if (action === 'state') {
+      if (me) recordVisit_(me, false);
+      return out_(getState_(me));
+    }
     if (!me) return out_({ ok: false, error: 'auth' });
 
     if (action === 'logout') {
@@ -63,6 +66,10 @@ function handle_(req) {
     if (action === 'sync') return out_(withLock_(() => sync_(me, req)));
     if (action === 'changePassword') return out_(withLock_(() => changePassword_(me, req)));
     if (action === 'upload') return out_(upload_(me, req));
+    if (action === 'stats') {
+      if (!canViewStats_(me)) return out_({ ok: false, error: 'forbidden' });
+      return out_(staffStats_());
+    }
     if (action === 'admin') {
       if (me.role !== 'coordinator') return out_({ ok: false, error: 'forbidden' });
       return out_(withLock_(() => admin_(me, req)));
@@ -352,6 +359,7 @@ function login_(req) {
     });
   }
   PropertiesService.getScriptProperties().setProperty('lastLogin_' + u.id, Utilities.formatDate(new Date(), tz_(), 'dd/MM/yyyy HH:mm'));
+  recordVisit_(u, true);
   const token = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
   cache.put('tok_' + token, u.id, TOKEN_SECONDS);
   return { ok: true, token: token, user: publicUser_(u, u), state: getState_(u) };
@@ -390,6 +398,60 @@ function getState_(me) {
   const res = { ok: true, user: me ? publicUser_(me, me) : null, data: data };
   if (me && me.role === 'coordinator') res.sheetUrl = SpreadsheetApp.getActive().getUrl();
   return res;
+}
+
+// ==================== زيارات الطاقم (للمركز ولمطوّر الموقع فقط) ====================
+
+const STATS_VIEWERS = ['u-mhammedz92'];   // إضافة إلى المركز
+const VISIT_GAP_MS = 30 * 60 * 1000;      // زيارة جديدة بعد غياب 30 دقيقة
+const VISIT_WRITE_MS = 5 * 60 * 1000;     // لا نكتب أكثر من مرة كل 5 دقائق أثناء التصفح
+
+function canViewStats_(me) {
+  return !!me && (me.role === 'coordinator' || STATS_VIEWERS.indexOf(me.id) >= 0);
+}
+
+function recordVisit_(u, isLogin) {
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const key = 'stats_' + u.id;
+    let st = {};
+    try { st = JSON.parse(props.getProperty(key) || '{}'); } catch (e) { st = {}; }
+    const now = Date.now();
+    const last = Number(st.lastSeen || 0);
+    if (!isLogin && now - last < VISIT_WRITE_MS) return;
+    if (isLogin) st.logins = (st.logins || 0) + 1;
+    if (isLogin || now - last >= VISIT_GAP_MS) st.visits = (st.visits || 0) + 1;
+    st.lastSeen = now;
+    const day = Utilities.formatDate(new Date(now), tz_(), 'yyyy-MM-dd');
+    const days = st.days || {};
+    days[day] = 1;
+    const cutoff = Utilities.formatDate(new Date(now - 30 * 86400000), tz_(), 'yyyy-MM-dd');
+    Object.keys(days).forEach(d => { if (d < cutoff) delete days[d]; });
+    st.days = days;
+    if (!st.since) st.since = now;
+    props.setProperty(key, JSON.stringify(st));
+  } catch (e) {}
+}
+
+function staffStats_() {
+  const props = PropertiesService.getScriptProperties();
+  const users = (getAllData_().users || []).filter(isActive_);
+  const fmt = ms => ms ? Utilities.formatDate(new Date(ms), tz_(), 'dd/MM/yyyy HH:mm') : '';
+  const rows = users.map(u => {
+    let st = {};
+    try { st = JSON.parse(props.getProperty('stats_' + u.id) || '{}'); } catch (e) { st = {}; }
+    return {
+      id: u.id,
+      name: u.name,
+      role: u.role,
+      logins: st.logins || 0,
+      visits: st.visits || 0,
+      activeDays30: Object.keys(st.days || {}).length,
+      lastSeen: fmt(st.lastSeen) || String(props.getProperty('lastLogin_' + u.id) || u.lastLogin || ''),
+      since: fmt(st.since)
+    };
+  });
+  return { ok: true, rows: rows };
 }
 
 // ==================== الحفظ والصلاحيات ====================

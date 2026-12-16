@@ -434,6 +434,7 @@
     <!-- ==================== TAB 0: PERSONAL AREA (אזור אישי) ==================== -->
     <section id="tab-personal" class="tab-panel space-y-5">
       <div id="personalAreaRoot" class="space-y-5"></div>
+      <div id="staffStatsBox"></div>
     </section>
 
     <!-- ==================== TAB 1: DASHBOARD ==================== -->
@@ -2615,8 +2616,70 @@
       renderBank();
       renderPedagogy();
       renderHespek();
+      renderStaffStatsBox();
       if (window.lucide) lucide.createIcons();
       applyFullDOMLanguagePass(document.body);
+    }
+
+    // ==================== زيارات الطاقم (للمركز ولمطوّر الموقع فقط) ====================
+    function canViewStats() {
+      const u = getActiveUser();
+      return !!u && !!API_URL && (u.role === 'coordinator' || u.id === 'u-mhammedz92');
+    }
+
+    let staffStatsCache = null;
+
+    function renderStaffStatsBox() {
+      const box = document.getElementById('staffStatsBox');
+      if (!box) return;
+      if (!canViewStats()) { box.innerHTML = ''; staffStatsCache = null; return; }
+      const rows = staffStatsCache;
+      const table = rows ? `
+        <div class="overflow-x-auto mt-3">
+          <table class="w-full text-xs">
+            <thead><tr class="text-slate-500 border-b border-slate-200">
+              <th class="text-right py-2 px-2">${escapeHtml(bi('المعلم', 'מורה'))}</th>
+              <th class="text-center py-2 px-2">${escapeHtml(bi('مرات الدخول', 'כניסות'))}</th>
+              <th class="text-center py-2 px-2">${escapeHtml(bi('الزيارات', 'ביקורים'))}</th>
+              <th class="text-center py-2 px-2">${escapeHtml(bi('أيام النشاط (30 يومًا)', 'ימי פעילות (30 יום)'))}</th>
+              <th class="text-right py-2 px-2">${escapeHtml(bi('آخر زيارة', 'ביקור אחרון'))}</th>
+            </tr></thead>
+            <tbody>${rows.map(r => `
+              <tr class="border-b border-slate-100">
+                <td class="py-2 px-2 font-bold text-slate-800">${escapeHtml(r.name)}${r.role === 'coordinator' ? ` <span class="text-[10px] font-semibold text-slate-500">(${escapeHtml(bi('مركز', 'רכז'))})</span>` : ''}</td>
+                <td class="py-2 px-2 text-center ltr-num">${escapeHtml(r.logins)}</td>
+                <td class="py-2 px-2 text-center ltr-num">${escapeHtml(r.visits)}</td>
+                <td class="py-2 px-2 text-center ltr-num">${escapeHtml(r.activeDays30)}</td>
+                <td class="py-2 px-2 ltr-num">${escapeHtml(r.lastSeen || '—')}</td>
+              </tr>`).join('')}</tbody>
+          </table>
+        </div>` : '';
+      box.innerHTML = `
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <i data-lucide="activity" class="w-4 h-4 text-brand-700"></i>
+              <h2 class="text-base font-bold text-slate-900">${escapeHtml(bi('زيارات الطاقم', 'ביקורי הצוות'))}</h2>
+            </div>
+            <button type="button" id="loadStaffStatsBtn" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-brand-700 text-white hover:bg-brand-800">${escapeHtml(rows ? bi('تحديث', 'רענון') : bi('عرض الزيارات', 'הצגת ביקורים'))}</button>
+          </div>
+          ${table}
+        </div>`;
+    }
+
+    async function loadStaffStats() {
+      if (!canViewStats()) return;
+      const btn = document.getElementById('loadStaffStatsBtn');
+      if (btn) { btn.disabled = true; btn.textContent = bi('جارٍ التحميل…', 'טוען…'); }
+      try {
+        const r = await apiCall({ action: 'stats', token: Sync.token });
+        if (!r.ok) throw new Error(r.error || 'stats');
+        staffStatsCache = r.rows || [];
+      } catch (e) {
+        showToast(bi('تعذّر جلب الزيارات', 'לא ניתן לטעון ביקורים'), 'amber');
+      }
+      renderStaffStatsBox();
+      if (window.lucide) lucide.createIcons();
     }
 
     // ==================== הספק חומר ====================
@@ -6629,6 +6692,11 @@
           if (window.lucide) lucide.createIcons();
           applyFullDOMLanguagePass(document.body);
         }
+        return;
+      }
+
+      if (e.target.closest('#loadStaffStatsBtn')) {
+        loadStaffStats();
         return;
       }
 
