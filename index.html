@@ -3243,7 +3243,7 @@
                 ${escapeHtml(bi('أكّد الاطلاع:', 'אישרו קריאה:'))} <span class="text-slate-900 ltr-num">${acked.length} / ${totalStaff}</span>
               </div>
               ${user ? `
-              <button type="button" data-ack-ann="${escapeHtml(a.id)}" class="ack-ann-btn px-3.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition ${
+              <button type="button" ${ackedByMe ? 'disabled aria-disabled="true"' : ''} data-ack-ann="${escapeHtml(a.id)}" class="ack-ann-btn disabled:cursor-default px-3.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition ${
                 ackedByMe
                   ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
                   : 'bg-slate-100 hover:bg-brand-700 hover:text-white text-slate-700'
